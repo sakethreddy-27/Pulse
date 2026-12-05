@@ -7,7 +7,9 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
+import { CONCEPT_CARD } from "@/lib/conceptCard";
 import type { ChatMessage, RunState } from "@/lib/types";
 
 interface TutorChatProps {
@@ -24,28 +26,295 @@ interface TutorChatProps {
   isFallbackActive: boolean;
 }
 
-function MessageBubble({ message }: { message: ChatMessage }) {
-  const isLearner = message.role === "learner";
+const INLINE_CODE_REGEX =
+  /(`[^`]+`|mid\s*=\s*floor\(\([^)]+\)\s*\/\s*2\)|floor\(\([^)]+\)\s*\/\s*2\)|array\[[^\]]+\]|(?:low|high|mid)\s*=\s*[^.,;)]+|O\([^)]+\)|\[\d+,\s*\d+\])/g;
 
-  if (isLearner) {
+function renderWithInlineCode(text: string): ReactNode[] {
+  const parts = text.split(INLINE_CODE_REGEX);
+  return parts.map((part, idx) => {
+    if (!part) return null;
+    if (INLINE_CODE_REGEX.test(part)) {
+      INLINE_CODE_REGEX.lastIndex = 0;
+      const cleaned = part.startsWith("`") && part.endsWith("`")
+        ? part.slice(1, -1)
+        : part;
+      return (
+        <code
+          key={idx}
+          className="rounded bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[14px] font-normal text-[var(--ink)]"
+        >
+          {cleaned}
+        </code>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+function splitHintIntoBlocks(content: string): {
+  lead: string;
+  steps: string[];
+  closingQuestion: string | null;
+} {
+  const sentences = content
+    .split(/(?<=[.?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (sentences.length <= 1) {
+    return {
+      lead: content.trim(),
+      steps: [],
+      closingQuestion: null,
+    };
+  }
+
+  let closingQuestion: string | null = null;
+  const remaining = [...sentences];
+  if (remaining[remaining.length - 1]?.endsWith("?")) {
+    closingQuestion = remaining.pop() ?? null;
+  }
+
+  const lead = remaining.shift() ?? "";
+  const steps = remaining.flatMap((s) =>
+    s.includes(", then ")
+      ? s.split(/,\s*then\s+/i).map((p) => p.trim())
+      : [s]
+  );
+
+  return { lead, steps, closingQuestion };
+}
+
+function HintCard({
+  message,
+  isActive,
+}: {
+  message: ChatMessage;
+  isActive: boolean;
+}) {
+  const hintNumber = message.actionBadge === "Hint 2" ? 2 : 1;
+  const purposeLabel =
+    hintNumber === 1
+      ? "Bounds & first midpoint"
+      : "Narrowing the search interval";
+  const { lead, steps, closingQuestion } = splitHintIntoBlocks(message.content);
+
+  return (
+    <div
+      className={`rounded-[12px] border border-[var(--rule)] border-l-[3px] bg-[var(--card)] p-4 sm:p-6 ${
+        isActive ? "border-l-[var(--accent)]" : "border-l-[var(--rule)]"
+      }`}
+    >
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h3 className="text-[15px] font-semibold text-[var(--ink)] sm:text-base">
+            Hint {hintNumber} of 2
+          </h3>
+          {isActive && (
+            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">
+              Active
+            </span>
+          )}
+        </div>
+        <span className="text-xs font-medium text-[var(--ink-soft)]">
+          {purposeLabel}
+        </span>
+      </div>
+
+      <div className="max-w-[65ch] space-y-4 text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
+        {lead && <p>{renderWithInlineCode(lead)}</p>}
+
+        {steps.length > 0 && (
+          <ol className="list-decimal space-y-2 pl-5">
+            {steps.map((step, idx) => (
+              <li key={idx}>{renderWithInlineCode(step)}</li>
+            ))}
+          </ol>
+        )}
+
+        {closingQuestion && (
+          <p className="font-medium text-[var(--ink)]">
+            {renderWithInlineCode(closingQuestion)}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function WorkedSolutionCard({ message }: { message: ChatMessage }) {
+  const leadText = message.content.split("Worked Solution —")[0]?.trim() || "";
+  const { iterations, finalIndex, middleElementsInspected, searchSuccessful } =
+    CONCEPT_CARD.referenceSolution;
+
+  return (
+    <div className="space-y-6 rounded-[12px] border border-[var(--rule)] bg-[var(--card)] p-4 sm:p-6">
+      <div className="space-y-4">
+        <h3 className="text-[15px] font-semibold text-[var(--ink)] sm:text-base">
+          Worked solution
+        </h3>
+        {leadText && (
+          <p className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
+            {leadText}
+          </p>
+        )}
+        <div className="pb-5" aria-label="Reference array">
+          <div className="grid grid-cols-9 gap-1.5">
+            {CONCEPT_CARD.practiceProblem.array.map((value, index) => {
+              const isTarget = index === finalIndex;
+              return (
+                <div
+                  key={index}
+                  className={`relative grid aspect-[5/4] place-items-center rounded-[8px] font-mono text-[14px] font-medium ${
+                    isTarget
+                      ? "bg-[var(--accent)] text-white"
+                      : "bg-[var(--range)] text-[var(--ink)]"
+                  }`}
+                >
+                  <span>{value}</span>
+                  <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 font-mono text-[12px] font-normal text-[var(--ink-soft)]">
+                    {index}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden sm:block">
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-[var(--rule)] text-xs font-medium text-[var(--ink-soft)]">
+              <th className="py-2 pr-3">Step</th>
+              <th className="py-2 pr-3">low</th>
+              <th className="py-2 pr-3">high</th>
+              <th className="py-2 pr-3">mid</th>
+              <th className="py-2 pr-3">array[mid]</th>
+              <th className="py-2 pr-3">Comparison</th>
+              <th className="py-2">Action</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--rule)]/60 font-mono text-[14px] font-normal text-[var(--ink)]">
+            {iterations.map((row) => (
+              <tr key={row.iteration}>
+                <td className="py-2.5 pr-3">{row.iteration}</td>
+                <td className="py-2.5 pr-3">{row.low}</td>
+                <td className="py-2.5 pr-3">{row.high}</td>
+                <td className="py-2.5 pr-3">{row.mid}</td>
+                <td className="py-2.5 pr-3">{row.midValue}</td>
+                <td className="py-2.5 pr-3 font-sans text-[14px]">
+                  {row.comparison}
+                </td>
+                <td className="py-2.5">→ {row.update}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Mobile Stacked Key-Value Rows */}
+      <div className="space-y-4 sm:hidden">
+        {iterations.map((row) => (
+          <div
+            key={row.iteration}
+            className="space-y-1.5 rounded-[10px] bg-[var(--paper)] p-3 font-mono text-[14px]"
+          >
+            <div className="font-sans text-[14px] font-semibold text-[var(--ink)]">
+              Step {row.iteration}
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[var(--ink-soft)]">low / high</span>
+              <span>
+                {row.low} / {row.high}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[var(--ink-soft)]">mid / array[mid]</span>
+              <span>
+                {row.mid} / {row.midValue}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-[var(--ink-soft)]">Comparison</span>
+              <span className="text-right font-sans">{row.comparison}</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-[var(--ink-soft)]">Action</span>
+              <span className="text-right">→ {row.update}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Final Result Stat Tiles */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-[10px] bg-[var(--paper)] px-3.5 py-2.5">
+          <div className="text-xs font-medium text-[var(--ink-soft)]">
+            Final index
+          </div>
+          <div className="mt-0.5 font-mono text-[14px] font-medium text-[var(--ink)]">
+            {finalIndex}
+          </div>
+        </div>
+        <div className="rounded-[10px] bg-[var(--paper)] px-3.5 py-2.5">
+          <div className="text-xs font-medium text-[var(--ink-soft)]">
+            Middle elements inspected
+          </div>
+          <div className="mt-0.5 font-mono text-[14px] font-medium text-[var(--ink)]">
+            {middleElementsInspected}
+          </div>
+        </div>
+        <div className="rounded-[10px] bg-[var(--paper)] px-3.5 py-2.5">
+          <div className="text-xs font-medium text-[var(--ink-soft)]">
+            Search successful
+          </div>
+          <div className="mt-0.5 font-mono text-[14px] font-medium text-[var(--ink)]">
+            {searchSuccessful ? "Yes" : "No"}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MessageBubble({
+  message,
+  isActiveHint,
+}: {
+  message: ChatMessage;
+  isActiveHint: boolean;
+}) {
+  if (message.role === "learner") {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-[14px_4px_14px_14px] bg-[var(--ink)] px-4 py-3 text-[15px] leading-relaxed text-[var(--paper)]">
+        <div className="max-w-[85%] rounded-[14px_4px_14px_14px] bg-[var(--ink)] px-4 py-3 text-[15px] font-normal leading-[1.6] text-[var(--paper)] sm:text-base">
           <p className="whitespace-pre-wrap">{message.content}</p>
         </div>
       </div>
     );
   }
 
+  if (message.actionBadge === "Hint 1" || message.actionBadge === "Hint 2") {
+    return <HintCard message={message} isActive={isActiveHint} />;
+  }
+
+  if (message.actionBadge === "Worked Solution") {
+    return <WorkedSolutionCard message={message} />;
+  }
+
   return (
     <div className="flex justify-start">
-      <div className="max-w-[90%] text-[15px] leading-relaxed text-[var(--ink)]">
+      <div className="max-w-[65ch] space-y-2 text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
         {message.actionBadge && message.actionBadge !== "Redirect" && (
-          <p className="mb-1 font-semibold text-[var(--ink)]">
+          <h3 className="text-[15px] font-semibold text-[var(--ink)] sm:text-base">
             {message.actionBadge}
-          </p>
+          </h3>
         )}
-        <p className="whitespace-pre-wrap">{message.content}</p>
+        <p className="whitespace-pre-wrap">
+          {renderWithInlineCode(message.content)}
+        </p>
       </div>
     </div>
   );
@@ -74,6 +343,11 @@ export function TutorChat({
   const isCompleted = runState.status === "COMPLETED";
   const hintsLeft = Math.max(0, runState.maxHints - runState.hintsUsed);
   const isSendDisabled = isLoading || inputValue.trim().length === 0;
+
+  const latestTutorIndex = runState.messages.reduce(
+    (lastIdx, msg, idx) => (msg.role === "tutor" ? idx : lastIdx),
+    -1
+  );
 
   const updateScrollIndicator = useCallback(() => {
     const el = scrollRef.current;
@@ -144,60 +418,74 @@ export function TutorChat({
           role="log"
           aria-live="polite"
           aria-label="Tutor conversation history"
-          className={`no-scrollbar h-full space-y-6 overflow-y-auto pt-5 pb-6 ${
+          className={`no-scrollbar h-full space-y-8 overflow-y-auto pt-6 pb-8 ${
             scrollState.scrollable ? "pl-4" : ""
           }`}
         >
-        {runState.messages.length === 0 ? (
-          <div className="text-[15px] leading-relaxed text-[var(--ink)]">
-            <p>
-              Walk me through how binary search finds 31 in this array. You have
-              up to 3 turns.
-            </p>
-          </div>
-        ) : (
-          runState.messages.map((msg) => (
-            <MessageBubble key={msg.id} message={msg} />
-          ))
-        )}
-
-        {isCompleted && runState.summary && (
-          <>
-            <div className="max-w-[90%] text-[15px] leading-relaxed text-[var(--ink)]">
-              <p className="mb-1 font-semibold text-[var(--ink)]">
-                {runState.summary.label}
-              </p>
-              <p className="whitespace-pre-wrap">
-                {runState.summary.evidenceExplanation}
+          {runState.messages.length === 0 && !pendingMessage ? (
+            <div className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
+              <p>
+                Walk me through how binary search finds{" "}
+                <code className="rounded bg-[var(--card)] px-1.5 py-0.5 font-mono text-[14px]">
+                  31
+                </code>{" "}
+                in this array. You have up to 3 turns.
               </p>
             </div>
-            <div className="max-w-[90%] text-[15px] leading-relaxed text-[var(--ink)]">
-              <p className="mb-1 font-semibold text-[var(--ink)]">Next step</p>
-              <p className="whitespace-pre-wrap">
-                {runState.summary.recommendedNextStep}
+          ) : (
+            runState.messages.map((msg, idx) => (
+              <MessageBubble
+                key={msg.id}
+                message={msg}
+                isActiveHint={!isCompleted && idx === latestTutorIndex}
+              />
+            ))
+          )}
+
+          {pendingMessage && (
+            <div className="flex justify-end">
+              <div className="max-w-[85%] rounded-[14px_4px_14px_14px] bg-[var(--ink)] px-4 py-3 text-[15px] font-normal leading-[1.6] text-[var(--paper)] sm:text-base">
+                <p className="whitespace-pre-wrap">{pendingMessage}</p>
+              </div>
+            </div>
+          )}
+
+          {isCompleted && runState.summary && (
+            <div className="space-y-6">
+              <div className="border-l-2 border-[var(--rule)] pl-4">
+                <div className="mb-1.5 inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent)]">
+                  {runState.summary.label}
+                </div>
+                <p className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
+                  {runState.summary.evidenceExplanation}
+                </p>
+              </div>
+
+              <div className="border-l-2 border-[var(--rule)] pl-4">
+                <div className="mb-1 text-xs font-medium uppercase tracking-wider text-[var(--ink-soft)]">
+                  Next step
+                </div>
+                <p className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
+                  {renderWithInlineCode(runState.summary.recommendedNextStep)}
+                </p>
+              </div>
+
+              <p className="text-xs font-medium text-[var(--ink-soft)]">
+                This run is complete.
               </p>
             </div>
-          </>
-        )}
+          )}
 
-        {pendingMessage && (
-          <div className="flex justify-end">
-            <div className="max-w-[85%] rounded-[14px_4px_14px_14px] bg-[var(--ink)] px-4 py-3 text-[15px] leading-relaxed text-[var(--paper)]">
-              <p className="whitespace-pre-wrap">{pendingMessage}</p>
+          {isLoading && (
+            <div className="flex items-center gap-2 text-[15px] font-normal text-[var(--ink-soft)] sm:text-base">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]"
+              />
+              <span>Thinking…</span>
             </div>
-          </div>
-        )}
-
-        {isLoading && (
-          <div className="flex items-center gap-2 text-[15px] text-[var(--ink-soft)]">
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]"
-            />
-            <span>Thinking…</span>
-          </div>
-        )}
-        <div ref={feedEndRef} />
+          )}
+          <div ref={feedEndRef} />
         </div>
       </div>
 
@@ -211,7 +499,7 @@ export function TutorChat({
           <button
             type="button"
             onClick={onDismissError}
-            className="font-semibold text-rose-800 underline"
+            className="font-medium text-rose-800 underline"
           >
             Dismiss
           </button>
@@ -219,8 +507,8 @@ export function TutorChat({
       )}
 
       {/* Pinned Bottom Input Area */}
-      <div className="shrink-0 border-t border-[var(--rule)] bg-[var(--paper)] pt-3 pb-5">
-        <div className="mb-2 flex items-center justify-between text-xs text-[var(--ink-soft)]">
+      <div className="shrink-0 border-t border-[var(--rule)] bg-[var(--paper)] pt-4 pb-6">
+        <div className="mb-2 flex items-center justify-between text-xs font-medium text-[var(--ink-soft)]">
           <span>
             Turn {runState.turnCount} of {runState.maxTurns} · {hintsLeft}{" "}
             {hintsLeft === 1 ? "hint" : "hints"} left
@@ -241,7 +529,7 @@ export function TutorChat({
             Start new run
           </button>
         ) : (
-          <form onSubmit={handleSubmit} className="grid gap-2.5">
+          <form onSubmit={handleSubmit} className="grid gap-3">
             <label htmlFor="learner-response-input" className="sr-only">
               Your trace
             </label>
@@ -254,7 +542,7 @@ export function TutorChat({
               onKeyDown={handleKeyDown}
               disabled={isLoading}
               placeholder="Walk through your trace, step by step."
-              className="min-h-[84px] w-full resize-y rounded-[10px] border border-[var(--rule)] bg-[var(--card)] px-3.5 py-2.5 text-[15px] leading-normal text-[var(--ink)] placeholder:text-[var(--ink-soft)]/70 focus:border-transparent focus:outline-3 focus:outline-[var(--accent)] disabled:opacity-60"
+              className="min-h-[84px] w-full resize-y rounded-[10px] border border-[var(--rule)] bg-[var(--card)] px-4 py-3 text-[15px] font-normal leading-[1.6] text-[var(--ink)] placeholder:text-[var(--ink-soft)]/70 focus:border-transparent focus:outline-3 focus:outline-[var(--accent)] disabled:opacity-60 sm:text-base"
             />
             <div className="flex items-center justify-end gap-4">
               <button

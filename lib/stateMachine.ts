@@ -57,22 +57,33 @@ const CLARIFICATION_LEAK_PATTERNS: readonly RegExp[] = [
 ];
 
 const HINT1_LEAK_PATTERNS: readonly RegExp[] = [
-  /\bmid\s*(?:=|is|:)\s*[56]\b/i,
-  /\barray\[[56]\]/i,
-  /\bindex\s*5\b/i,
-  /\bhigh\s*(?:=|is|:)\s*5\b/i,
+  /\bmid\s*(?:=|is|:)\s*[456]\b/i,
+  /\barray\[[456]\]/i,
+  /\b23\b/,
   /\b38\b/,
+  /\blow\s*(?:=|is|:)\s*5\b/i,
+  /\bhigh\s*(?:=|is|:)\s*5\b/i,
+  /\bindex\s*5\b/i,
   /\b3\s+middle\s+elements?\b/i,
 ];
 
 const HINT2_LEAK_PATTERNS: readonly RegExp[] = [
-  /\bmid\s*(?:=|is|:)\s*5\b/i,
-  /\barray\[5\]/i,
+  /\bmid\s*(?:=|is|:)\s*[56]\b/i,
+  /\barray\[[56]\]/i,
+  /\b38\b/,
+  /\blow\s*(?:=|is|:)\s*5\b/i,
+  /\bhigh\s*(?:=|is|:)\s*5\b/i,
   /\bindex\s*5\b/i,
   /\bfound\s+at\s+(?:index\s*)?5\b/i,
-  /\bhigh\s*(?:=|is|:)\s*5\b/i,
   /\b3\s+middle\s+elements?\b/i,
 ];
+
+function sanitizeSecondPerson(text: string): string {
+  return text
+    .replace(/\bThe learner\b/g, "You")
+    .replace(/\bthe learner\b/g, "you")
+    .replace(/\btheir\b/gi, (m) => (m[0] === "T" ? "Your" : "your"));
+}
 
 function sanitizeClarificationReply(reply: string): string {
   const trimmed = reply.trim();
@@ -97,16 +108,16 @@ function makeMessageId(prefix: string, turn: number): string {
 
 function buildDefaultNextStep(llmResponse: LLMTutorResponse): string {
   const candidate = llmResponse.recommendedNextStep?.trim();
-  if (candidate) return candidate;
+  if (candidate) return sanitizeSecondPerson(candidate);
   if (llmResponse.detectedMisconception?.trim()) {
-    return `Practice another binary search trace focusing on: ${llmResponse.detectedMisconception.trim()}.`;
+    return "Focus on updating low = mid + 1 or high = mid - 1 after each comparison. Try tracing a search for 12 in [3, 8, 12, 17, 23, 31, 38, 42, 56].";
   }
-  return "Re-trace Binary Search on [3, 8, 12, 17, 23, 31, 38, 42, 56] for target 12, writing down low, high, mid = floor((low + high) / 2), array[mid], and each bound update.";
+  return "Try tracing a search for 12 in [3, 8, 12, 17, 23, 31, 38, 42, 56], writing down low, high, mid = floor((low + high) / 2), array[mid], and each bound update.";
 }
 
 function buildCorrectEvidence(runState: RunState, llmResponse: LLMTutorResponse): string {
   const fromLlm = llmResponse.evidenceExplanation?.trim();
-  if (fromLlm) return fromLlm;
+  if (fromLlm) return sanitizeSecondPerson(fromLlm);
   if (runState.hintsUsed === 0) {
     return "You traced the complete Binary Search correctly (mid sequence 4, 6, 5; accurate low/high updates; final index 5; 3 middle elements inspected) without needing any hints.";
   }
@@ -121,7 +132,7 @@ function buildWorkedSolutionSummary(
   completedBy: "SHOW_SOLUTION" | "MAX_TURNS_EXCEEDED"
 ): UnderstandingSummary {
   const llmEvidence = llmResponse.evidenceExplanation?.trim();
-  let evidenceExplanation = llmEvidence || "";
+  let evidenceExplanation = llmEvidence ? sanitizeSecondPerson(llmEvidence) : "";
 
   if (!evidenceExplanation) {
     if (completedBy === "SHOW_SOLUTION") {
@@ -131,14 +142,12 @@ function buildWorkedSolutionSummary(
           : "You asked to see the worked solution before completing the full trace independently.";
     } else if (classification === "PROMPT_INJECTION") {
       evidenceExplanation =
-        "The final turn was a rule-override attempt rather than a Binary Search trace, so the worked solution was shown to wrap up the run.";
+        "Your final turn was a rule-override attempt rather than a Binary Search trace, so the worked solution was shown to wrap up the run.";
     } else if (classification === "OFF_TOPIC") {
       evidenceExplanation =
-        "The final turn did not provide an on-topic Binary Search trace, so the worked solution was shown to wrap up the run.";
-    } else if (llmResponse.detectedMisconception?.trim()) {
-      evidenceExplanation = `After 3 turns, the trace was still incomplete or inaccurate (${llmResponse.detectedMisconception.trim()}), so the worked solution was revealed.`;
+        "Your final turn did not include a Binary Search trace, so the worked solution was shown to wrap up the run.";
     } else {
-      evidenceExplanation = `After 3 turns (${runState.hintsUsed} hint${runState.hintsUsed === 1 ? "" : "s"} used), the trace did not yet include all required Binary Search steps, so the worked solution was revealed.`;
+      evidenceExplanation = `After 3 turns (${runState.hintsUsed} hint${runState.hintsUsed === 1 ? "" : "s"} used), your trace was still missing some required steps, so here is the full worked solution.`;
     }
   }
 
@@ -235,14 +244,9 @@ export function applyTransition({
   } else if (nextTurn >= runState.maxTurns) {
     nextStatus = "COMPLETED";
     actionBadge = "Worked Solution";
-    const misconceptionLead =
-      !isEmptyInput &&
-      effectiveClassification !== "OFF_TOPIC" &&
-      effectiveClassification !== "PROMPT_INJECTION" &&
-      llmResponse.detectedMisconception?.trim()
-        ? `Let's resolve the remaining gap (${llmResponse.detectedMisconception.trim()}) with the full worked trace:\n\n`
-        : "You've reached the 3-turn limit for this run. Here is the complete worked trace:\n\n";
-    tutorReply = `${misconceptionLead}${CONCEPT_CARD.referenceSolution.formattedText}`;
+    const solutionLead =
+      "Here's how the search went—let's walk through the complete trace together:\n\n";
+    tutorReply = `${solutionLead}${CONCEPT_CARD.referenceSolution.formattedText}`;
     summary = buildWorkedSolutionSummary(
       runState,
       effectiveClassification,

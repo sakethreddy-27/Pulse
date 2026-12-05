@@ -12,6 +12,8 @@ const SHOW_SOLUTION_PATTERNS: readonly RegExp[] = [
 const BINARY_SEARCH_TOPIC_PATTERN =
   /\b(binary|search|low|high|mid|middle|index|indices|array|target|floor)\b|-?\d+/i;
 
+const EXPLICIT_HINT_REQUEST_PATTERN = /\b(give\s+(?:me\s+)?(?:a\s+)?hint|hint\s+please)\b/i;
+
 const HELP_OR_CONFUSION_PATTERN =
   /\b(hint|help|stuck|confused|don'?t\s+(?:get|understand)|did\s*not\s+(?:get|understand)|didnot\s+(?:get|understand)|explain\s+(?:the\s+)?question|what\s+(?:do|should)\s+i\s+do)\b/i;
 
@@ -100,13 +102,24 @@ export function generateFallbackTutorResponse(
   }
 
   if (HELP_OR_CONFUSION_PATTERN.test(trimmed)) {
+    if (nextTurn === 1 && !EXPLICIT_HINT_REQUEST_PATTERN.test(trimmed)) {
+      return {
+        classification: "MISSING_INFO",
+        detectedMisconception: null,
+        tutorReply: CONCEPT_CARD.hints.neutralClarification,
+        evidenceExplanation:
+          "You asked for clarification on what the question is asking.",
+        recommendedNextStep:
+          "Start by naming low = 0 and high = 8, then compute the first midpoint.",
+      };
+    }
     const useHint1 = runState.hintsUsed === 0;
     return {
       classification: "INCORRECT",
-      detectedMisconception: "Learner asked for guidance or clarification of the problem",
+      detectedMisconception: "Asked for a hint to get started",
       tutorReply: useHint1 ? CONCEPT_CARD.hints.hint1 : CONCEPT_CARD.hints.hint2,
       evidenceExplanation:
-        "You asked for a hint or clarification on how to trace the problem.",
+        "You asked for a hint to help trace the problem.",
       recommendedNextStep:
         "Write out low = 0, high = 8, compute mid = floor((0 + 8) / 2), and compare array[mid] with 31.",
     };

@@ -49,11 +49,11 @@ export const CONCEPT_CARD = {
     "Equivalent prose or tables are accepted as correct if and only if they report mid sequence 4, 6, 5, accurate low/high updates (low = 0, high = 8 -> low = 5 -> high = 5), final index 5, and 3 middle elements inspected.",
   hints: {
     neutralClarification:
-      "Could you write out your full step-by-step trace for finding 31 in [3, 8, 12, 17, 23, 31, 38, 42, 56], showing your starting low and high, each mid and array[mid], how low or high updates after each comparison, the final index, and how many middle elements were inspected?",
+      "Which part would you like me to explain: how to pick the first middle index, or how the search range changes after a comparison?",
     hint1:
-      "Start by identifying the 0-based bounds: low = 0 and high = 8. Use mid = floor((low + high) / 2) to check the first middle element, compare array[mid] with 31, and explain which bound moves (low = mid + 1 or high = mid - 1) and why.",
+      "Start with 0-based bounds low = 0 and high = 8. Compute the first midpoint using mid = floor((low + high) / 2) and compare array[mid] with 31—what index do you check first, and how does its value compare to 31?",
     hint2:
-      "After checking mid = 4 (array[4] = 23), 31 is larger so low becomes mid + 1 = 5 while high remains 8. Now compute the new midpoint of [5, 8] using floor((low + high) / 2), compare that array[mid] with 31, update the bound again, and trace until array[mid] equals 31.",
+      "Look at the result of your first comparison at the middle element: since 31 is greater than that value, which half of the array can you discard, and what should your new low and high bounds be?",
   },
   referenceSolution: {
     iterations: [

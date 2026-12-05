@@ -83,7 +83,7 @@ export default function HomePage() {
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--paper)] text-[var(--ink)]">
       {/* Fixed Top Bar */}
       <header className="shrink-0 border-b border-[var(--rule)] bg-[var(--paper)]">
-        <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-5">
+        <div className="mx-auto flex h-14 max-w-[720px] items-center justify-between px-4 sm:px-6">
           <span
             className="text-xl font-semibold tracking-tight text-[var(--ink)]"
             style={{ fontFamily: "var(--serif)" }}
@@ -101,7 +101,7 @@ export default function HomePage() {
       </header>
 
       {/* Single-Column Main Area */}
-      <main className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col px-5">
+      <main className="mx-auto flex min-h-0 w-full max-w-[720px] flex-1 flex-col px-4 sm:px-6">
         <ConceptCardPanel
           highlightFoundIndex={runState.status === "COMPLETED"}
         />

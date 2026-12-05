@@ -12,26 +12,26 @@ export function ConceptCardPanel({
   return (
     <section
       aria-labelledby="problem-title"
-      className="shrink-0 border-b border-[var(--rule)] bg-[var(--paper)] pt-4 pb-5"
+      className="shrink-0 border-b border-[var(--rule)] bg-[var(--paper)] pt-6 pb-6"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex items-baseline justify-between gap-4">
         <h1
           id="problem-title"
-          className="text-lg font-semibold text-[var(--ink)] sm:text-xl"
+          className="text-xl font-semibold text-[var(--ink)] sm:text-2xl"
           style={{ fontFamily: "var(--serif)" }}
         >
           Binary search on a sorted array
         </h1>
-        <span className="rounded-md bg-[var(--accent-soft)] px-2.5 py-0.5 font-mono text-sm text-[var(--accent)]">
-          target <strong>{CONCEPT_CARD.practiceProblem.target}</strong>
+        <span className="shrink-0 rounded-md bg-[var(--accent-soft)] px-2.5 py-0.5 font-mono text-[14px] font-medium text-[var(--accent)]">
+          target {CONCEPT_CARD.practiceProblem.target}
         </span>
       </div>
 
-      <p className="mt-1 text-sm text-[var(--ink-soft)]">
+      <p className="mt-2 text-sm font-normal text-[var(--ink-soft)] sm:truncate">
         Explain each iteration to find target 31, including bounds, midpoints, and elements inspected.
       </p>
 
-      <div className="mt-3.5 pb-4" aria-label="Sorted array">
+      <div className="mt-4 pb-5" aria-label="Sorted array">
         <div
           className="grid grid-cols-9 gap-1.5"
           role="table"
@@ -43,15 +43,14 @@ export function ConceptCardPanel({
               <div
                 key={index}
                 role="cell"
-                className={`relative grid aspect-[5/4] place-items-center rounded-[10px] border text-base font-semibold transition-colors sm:text-lg ${
+                className={`relative grid aspect-[5/4] place-items-center rounded-[10px] font-mono text-[14px] font-medium transition-colors sm:text-base ${
                   isFound
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-                    : "border-transparent bg-[var(--range)] text-[var(--ink)]"
+                    ? "bg-[var(--accent)] text-white"
+                    : "bg-[var(--range)] text-[var(--ink)]"
                 }`}
-                style={{ fontFamily: "var(--serif)" }}
               >
                 <span>{value}</span>
-                <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 font-mono text-xs font-normal text-[var(--ink-soft)]">
+                <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 font-mono text-[12px] font-normal text-[var(--ink-soft)]">
                   {index}
                 </span>
               </div>

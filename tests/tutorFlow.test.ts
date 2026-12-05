@@ -531,7 +531,7 @@ describe("AI Learning Companion — Phase 1 Core Engine & Route Integration", ()
     expect(rag.pedagogicalStrategy).toContain("3-turn budget");
   });
 
-  it("14. Fallback mode treats 'i didnot get question' and 'give me hint' as progressive hints, not off-topic", async () => {
+  it("14. Fallback mode treats 'i didnot get question' on Turn 1 as neutral clarification, then 'give me hint' on Turn 2 as Hint 1", async () => {
     vi.spyOn(geminiTutorModule, "callGeminiTutor").mockRejectedValue(
       new geminiTutorModule.GeminiTutorError("503")
     );
@@ -542,8 +542,11 @@ describe("AI Learning Companion — Phase 1 Core Engine & Route Integration", ()
       action: "SUBMIT_MESSAGE",
     });
     expect(t1.status).toBe(200);
-    expect(t1.json.runState.hintsUsed).toBe(1);
-    expect(t1.json.runState.messages.at(-1)?.actionBadge).toBe("Hint 1");
+    expect(t1.json.runState.clarificationUsed).toBe(true);
+    expect(t1.json.runState.hintsUsed).toBe(0);
+    expect(t1.json.runState.messages.at(-1)?.actionBadge).toBe(
+      "Clarifying Question"
+    );
 
     const t2 = await postTutor({
       runState: t1.json.runState,
@@ -551,7 +554,7 @@ describe("AI Learning Companion — Phase 1 Core Engine & Route Integration", ()
       action: "SUBMIT_MESSAGE",
     });
     expect(t2.status).toBe(200);
-    expect(t2.json.runState.hintsUsed).toBe(2);
-    expect(t2.json.runState.messages.at(-1)?.actionBadge).toBe("Hint 2");
+    expect(t2.json.runState.hintsUsed).toBe(1);
+    expect(t2.json.runState.messages.at(-1)?.actionBadge).toBe("Hint 1");
   });
 });
