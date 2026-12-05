@@ -1,9 +1,11 @@
 import { CONCEPT_CARD } from "./conceptCard";
+import { retrieveConceptChunks } from "./conceptRetriever";
 import type { RunState } from "./types";
 
-export function buildSystemPrompt(runState: RunState): string {
+export function buildSystemPrompt(runState: RunState, learnerMessage = ""): string {
   const nextTurn = runState.turnCount + 1;
   const nextHintLevel = runState.hintsUsed === 0 ? 1 : 2;
+  const retrieved = retrieveConceptChunks(learnerMessage, runState);
   const priorTutorReplies = runState.messages
     .filter((m) => m.role === "tutor")
     .map((m) => `[Turn ${m.turn} - ${m.actionBadge ?? "Tutor"}]: ${m.content}`)
@@ -34,6 +36,17 @@ export function buildSystemPrompt(runState: RunState): string {
     priorTutorReplies
       ? `Prior Tutor Replies (DO NOT repeat these):\n${priorTutorReplies}`
       : "Prior Tutor Replies: None yet.",
+    "",
+    "=== RETRIEVED CONCEPT CARD KNOWLEDGE (RAG CONTEXT) ===",
+    `Pedagogical Strategy: ${retrieved.pedagogicalStrategy}`,
+    `Missing/Unverified Checkpoints in Latest Message: ${
+      retrieved.missingCheckpoints.length > 0
+        ? retrieved.missingCheckpoints.join("; ")
+        : "None detected"
+    }`,
+    ...retrieved.chunks.map(
+      (chunk) => `- [${chunk.title}]: ${chunk.content}`
+    ),
     "",
     "=== CLASSIFICATION RULES ===",
     "- CORRECT: Learner provides mid sequence 4, 6, 5, accurate low/high updates (low=0, high=8 -> low=5 -> high=5), final index 5, and 3 middle elements inspected (prose or table both accepted).",

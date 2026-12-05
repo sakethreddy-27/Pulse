@@ -67,7 +67,7 @@ export async function callGeminiTutor(
   }
 
   const ai = new GoogleGenAI({ apiKey });
-  const systemInstruction = buildSystemPrompt(runState);
+  const systemInstruction = buildSystemPrompt(runState, learnerMessage);
   const contents = buildConversationPrompt(runState, learnerMessage);
 
   const deadline = Date.now() + TOTAL_TIMEOUT_MS;

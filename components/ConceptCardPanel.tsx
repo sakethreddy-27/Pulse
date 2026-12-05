@@ -12,7 +12,7 @@ export function ConceptCardPanel({
   return (
     <section
       aria-labelledby="problem-title"
-      className="sticky top-14 z-10 border-b border-[var(--rule)] bg-[var(--paper)] pt-4 pb-5"
+      className="shrink-0 border-b border-[var(--rule)] bg-[var(--paper)] pt-4 pb-5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1

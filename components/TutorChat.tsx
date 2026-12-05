@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import type { ChatMessage, RunState } from "@/lib/types";
 
 interface TutorChatProps {
@@ -55,14 +62,41 @@ export function TutorChat({
   onDismissError,
   isFallbackActive,
 }: TutorChatProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
+  const [scrollState, setScrollState] = useState({
+    scrollable: false,
+    progress: 0,
+  });
   const isCompleted = runState.status === "COMPLETED";
   const hintsLeft = Math.max(0, runState.maxHints - runState.hintsUsed);
   const isSendDisabled = isLoading || inputValue.trim().length === 0;
 
+  const updateScrollIndicator = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollHeight - el.clientHeight;
+    if (maxScroll <= 4) {
+      setScrollState({ scrollable: false, progress: 0 });
+      return;
+    }
+    setScrollState({
+      scrollable: true,
+      progress: Math.min(1, Math.max(0, el.scrollTop / maxScroll)),
+    });
+  }, []);
+
   useEffect(() => {
-    feedEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [runState.messages.length, isLoading, isCompleted]);
+    feedEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const timer = setTimeout(updateScrollIndicator, 150);
+    return () => clearTimeout(timer);
+  }, [runState.messages.length, isLoading, isCompleted, updateScrollIndicator]);
+
+  useEffect(() => {
+    updateScrollIndicator();
+    window.addEventListener("resize", updateScrollIndicator);
+    return () => window.removeEventListener("resize", updateScrollIndicator);
+  }, [updateScrollIndicator]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -80,14 +114,35 @@ export function TutorChat({
   };
 
   return (
-    <div className="flex flex-1 flex-col">
-      {/* Normal-flow Chat Thread */}
-      <div
-        role="log"
-        aria-live="polite"
-        aria-label="Tutor conversation history"
-        className="flex-1 space-y-6 py-5"
-      >
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Custom Left-Indicator Scrollable Chat Thread */}
+      <div className="relative min-h-0 flex-1">
+        {scrollState.scrollable && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-4 bottom-4 left-0 w-[2px] rounded-full bg-[var(--rule)]"
+          >
+            <div
+              className="w-full rounded-full bg-[var(--accent)] transition-[top] duration-150 ease-out"
+              style={{
+                height: "28%",
+                position: "relative",
+                top: `${scrollState.progress * 72}%`,
+              }}
+            />
+          </div>
+        )}
+
+        <div
+          ref={scrollRef}
+          onScroll={updateScrollIndicator}
+          role="log"
+          aria-live="polite"
+          aria-label="Tutor conversation history"
+          className={`no-scrollbar h-full space-y-6 overflow-y-auto pt-5 pb-6 ${
+            scrollState.scrollable ? "pl-4" : ""
+          }`}
+        >
         {runState.messages.length === 0 ? (
           <div className="text-[15px] leading-relaxed text-[var(--ink)]">
             <p>
@@ -130,6 +185,7 @@ export function TutorChat({
           </div>
         )}
         <div ref={feedEndRef} />
+        </div>
       </div>
 
       {/* Inline Error Alert */}
@@ -150,7 +206,7 @@ export function TutorChat({
       )}
 
       {/* Pinned Bottom Input Area */}
-      <div className="sticky bottom-0 z-10 mt-auto border-t border-[var(--rule)] bg-[var(--paper)] pt-3 pb-5">
+      <div className="shrink-0 border-t border-[var(--rule)] bg-[var(--paper)] pt-3 pb-5">
         <div className="mb-2 flex items-center justify-between text-xs text-[var(--ink-soft)]">
           <span>
             Turn {runState.turnCount} of {runState.maxTurns} · {hintsLeft}{" "}

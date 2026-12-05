@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONCEPT_CARD } from "@/lib/conceptCard";
+import { retrieveConceptChunks } from "@/lib/conceptRetriever";
 import {
   applyTransition,
   createInitialRunState,
@@ -517,5 +518,16 @@ describe("AI Learning Companion — Phase 1 Core Engine & Route Integration", ()
     expect(completeRes.json.runState.summary?.label).toBe(
       "Demonstrated Understanding"
     );
+  });
+
+  it("13. Concept Card RAG retriever surfaces targeted Binary Search chunks and missing checkpoints", () => {
+    const rag = retrieveConceptChunks(
+      "first mid is 4, value 23, goes right",
+      createInitialRunState()
+    );
+    expect(rag.chunks.length).toBeGreaterThan(0);
+    expect(rag.chunks.some((c) => c.id === "bounds-init")).toBe(true);
+    expect(rag.missingCheckpoints.length).toBeGreaterThan(0);
+    expect(rag.pedagogicalStrategy).toContain("3-turn budget");
   });
 });
