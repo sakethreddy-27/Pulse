@@ -16,7 +16,7 @@ export function ConceptCardPanel({
       aria-labelledby="problem-title"
       className={`shrink-0 bg-[var(--paper)] transition-all duration-300 ease-out ${
         dockedLeft
-          ? "rounded-[14px] border border-[var(--rule)] bg-[var(--card)] p-5 lg:sticky lg:top-0"
+          ? "rounded-[14px] border border-[var(--rule)] bg-[var(--card)] p-5 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto"
           : "border-b border-[var(--rule)] pt-6 pb-6"
       }`}
     >

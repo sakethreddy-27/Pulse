@@ -36,7 +36,8 @@ const INLINE_CODE_REGEX =
   /(`[^`]+`|mid\s*=\s*floor\(\([^)]+\)\s*\/\s*2\)|floor\(\([^)]+\)\s*\/\s*2\)|array\[[^\]]+\]|(?:low|high|mid)\s*=\s*(?:mid\s*[+-]\s*1|[^\s.,;)]+)|O\([^)]+\)|\[\d+(?:,\s*\d+)+\])/g;
 
 function renderWithInlineCode(text: string): ReactNode[] {
-  const parts = text.split(INLINE_CODE_REGEX);
+  const normalized = text.replace(/->/g, "→");
+  const parts = normalized.split(INLINE_CODE_REGEX);
   return parts.map((part, idx) => {
     if (!part) return null;
     if (INLINE_CODE_REGEX.test(part)) {
@@ -47,7 +48,7 @@ function renderWithInlineCode(text: string): ReactNode[] {
       return (
         <code
           key={idx}
-          className="rounded bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[14px] font-normal text-[var(--ink)]"
+          className="rounded bg-[var(--paper)] px-1 py-0.5 font-mono text-[14px] font-normal text-[var(--ink)]"
         >
           {cleaned}
         </code>
@@ -403,20 +404,17 @@ export function TutorChat({
     const el = scrollRef.current;
     if (!el) return;
     const currentTop = el.scrollTop;
-    const prevTop = lastScrollTopRef.current;
     lastScrollTopRef.current = currentTop;
 
     const now = Date.now();
-    const cooldownActive = now - lastTransitionAtRef.current < 450;
+    const cooldownActive = now - lastTransitionAtRef.current < 600;
 
-    if (!cooldownActive && onScrollStateChange) {
-      if (!dockedLeft && currentTop > 36) {
-        lastTransitionAtRef.current = now;
-        onScrollStateChange(true);
-      } else if (dockedLeft && currentTop <= 2 && currentTop < prevTop) {
-        lastTransitionAtRef.current = now;
-        onScrollStateChange(false);
-      }
+    // Only transition State 1 -> State 2 on scroll down past 80px.
+    // State 2 -> State 1 is handled exclusively by upward wheel/touch intent at scrollTop === 0
+    // so layout resizing can never ping-pong between states.
+    if (!cooldownActive && onScrollStateChange && !dockedLeft && currentTop > 80) {
+      lastTransitionAtRef.current = now;
+      onScrollStateChange(true);
     }
 
     const maxScroll = el.scrollHeight - el.clientHeight;
@@ -435,11 +433,13 @@ export function TutorChat({
       const el = scrollRef.current;
       if (!el || !dockedLeft || !onScrollStateChange) return;
       const now = Date.now();
-      if (now - lastTransitionAtRef.current < 450) return;
+      if (now - lastTransitionAtRef.current < 600) return;
 
-      // In State 2, scrolling up at the very top smoothly restores State 1
-      if (el.scrollTop <= 2 && e.deltaY < -10) {
+      // In State 2, an intentional upward wheel at the very top smoothly restores State 1
+      if (el.scrollTop <= 1 && e.deltaY < -24) {
         lastTransitionAtRef.current = now;
+        el.scrollTop = 0;
+        lastScrollTopRef.current = 0;
         onScrollStateChange(false);
       }
     },
