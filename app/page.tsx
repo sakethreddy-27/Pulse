@@ -15,6 +15,7 @@ export default function HomePage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isFallbackActive, setIsFallbackActive] = useState(false);
+  const [isQuestionDockedLeft, setIsQuestionDockedLeft] = useState(false);
 
   async function submitTurn(action: LearnerAction) {
     if (isLoading || runState.status === "COMPLETED") return;
@@ -77,6 +78,7 @@ export default function HomePage() {
     setErrorMessage(null);
     setIsFallbackActive(false);
     setIsLoading(false);
+    setIsQuestionDockedLeft(false);
   }
 
   return (
@@ -90,7 +92,11 @@ export default function HomePage() {
 
       {/* Fixed Top Bar */}
       <header className="shrink-0 border-b border-[var(--rule)] bg-[var(--paper)]">
-        <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between px-4 sm:px-6">
+        <div
+          className={`mx-auto flex h-14 items-center justify-between px-4 transition-all duration-300 ease-out sm:px-6 ${
+            isQuestionDockedLeft ? "max-w-[1120px]" : "max-w-[720px]"
+          }`}
+        >
           <span
             className="text-xl font-semibold tracking-tight text-[var(--ink)]"
             style={{ fontFamily: "var(--serif)" }}
@@ -107,14 +113,26 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Static CSS-Only Responsive 2-Column Layout */}
-      <main className="mx-auto grid min-h-0 w-full max-w-[1120px] flex-1 grid-cols-1 grid-rows-[auto_1fr] gap-4 px-4 py-4 sm:px-6 lg:grid-cols-[380px_1fr] lg:grid-rows-1 lg:gap-8 lg:py-6">
-        <ConceptCardPanel highlightFoundIndex={runState.status === "COMPLETED"} />
+      {/* Two-State Responsive Layout: State 1 (question at top) <-> State 2 (question on left) */}
+      <main
+        className={`mx-auto grid min-h-0 w-full flex-1 grid-cols-1 grid-rows-[auto_1fr] gap-4 px-4 py-4 transition-all duration-300 ease-out sm:px-6 ${
+          isQuestionDockedLeft
+            ? "max-w-[1120px] lg:grid-cols-[380px_1fr] lg:grid-rows-1 lg:gap-8 lg:py-6"
+            : "max-w-[720px]"
+        }`}
+      >
+        <ConceptCardPanel
+          highlightFoundIndex={runState.status === "COMPLETED"}
+          dockedLeft={isQuestionDockedLeft}
+          onToggleLayout={() => setIsQuestionDockedLeft((prev) => !prev)}
+        />
         <div className="flex h-full min-h-0 flex-col">
           <TutorChat
             runState={runState}
             inputValue={inputValue}
             pendingMessage={pendingMessage}
+            dockedLeft={isQuestionDockedLeft}
+            onLayoutChange={setIsQuestionDockedLeft}
             onInputChange={setInputValue}
             onSubmitMessage={() => void submitTurn("SUBMIT_MESSAGE")}
             onShowSolution={() => void submitTurn("SHOW_SOLUTION")}

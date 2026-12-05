@@ -19,6 +19,8 @@ interface TutorChatProps {
   runState: RunState;
   inputValue: string;
   pendingMessage?: string | null;
+  dockedLeft?: boolean;
+  onLayoutChange?: (dockLeft: boolean) => void;
   onInputChange: (value: string) => void;
   onSubmitMessage: () => void;
   onShowSolution: () => void;
@@ -89,6 +91,8 @@ export function TutorChat({
   runState,
   inputValue,
   pendingMessage = null,
+  dockedLeft = false,
+  onLayoutChange,
   onInputChange,
   onSubmitMessage,
   onShowSolution,
@@ -98,10 +102,12 @@ export function TutorChat({
   onDismissError,
   isFallbackActive,
 }: TutorChatProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const startNewRunRef = useRef<HTMLButtonElement | null>(null);
   const prevMessageCountRef = useRef(runState.messages.length);
+  const lastLayoutSwitchAtRef = useRef(0);
   const isCompleted = runState.status === "COMPLETED";
   const hintsLeft = Math.max(0, runState.maxHints - runState.hintsUsed);
   const isSendDisabled = isLoading || inputValue.trim().length === 0;
@@ -121,6 +127,28 @@ export function TutorChat({
     }
     prevMessageCountRef.current = runState.messages.length;
   }, [runState.messages.length, isCompleted]);
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = scrollRef.current;
+    if (!el || !onLayoutChange) return;
+    const now = Date.now();
+    if (now - lastLayoutSwitchAtRef.current < 1000) return;
+
+    const maxScroll = el.scrollHeight - el.clientHeight;
+    // State 1 -> State 2: scrolling down deeply inside a scrollable thread
+    if (!dockedLeft && maxScroll > 40 && el.scrollTop > 60 && e.deltaY > 20) {
+      lastLayoutSwitchAtRef.current = now;
+      onLayoutChange(true);
+      return;
+    }
+
+    // State 2 -> State 1: deliberate upward wheel at the very top of the thread
+    if (dockedLeft && el.scrollTop <= 2 && e.deltaY < -30) {
+      lastLayoutSwitchAtRef.current = now;
+      el.scrollTop = 0;
+      onLayoutChange(false);
+    }
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -144,11 +172,13 @@ export function TutorChat({
       </div>
 
       <div
+        ref={scrollRef}
+        onWheel={handleWheel}
         id="conversation-thread"
         tabIndex={-1}
         role="log"
         aria-label="Tutor conversation history"
-        className="flex-1 space-y-8 overflow-y-auto overscroll-contain pt-2 pb-8 pr-1 focus:outline-none"
+        className="flex-1 space-y-8 overflow-y-auto overscroll-contain pt-4 pb-8 pr-1 focus:outline-none"
       >
         {runState.messages.length === 0 && !pendingMessage ? (
           <div className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
