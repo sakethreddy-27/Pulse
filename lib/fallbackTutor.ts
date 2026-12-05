@@ -110,7 +110,7 @@ export function generateFallbackTutorResponse(
       return {
         classification: "MISSING_INFO",
         detectedMisconception: null,
-        tutorReply: CONCEPT_CARD.hints.neutralClarification,
+        tutorReply: CONCEPT_CARD.hints.questionClarification,
         evidenceExplanation:
           "You asked for clarification on what the question is asking.",
         recommendedNextStep:

@@ -49,6 +49,8 @@ export const CONCEPT_CARD = {
     "Equivalent prose or tables are accepted as correct if and only if they report mid sequence 4, 6, 5, accurate low/high updates (low = 0, high = 8 -> low = 5 -> high = 5), final index 5, and 3 middle elements inspected.",
   hints: {
     neutralClarification:
+      "Could you write out your step-by-step trace—showing your starting bounds, each middle index and element checked, how the bounds update, the final index, and how many middle elements were inspected?",
+    questionClarification:
       "Which part would you like me to explain: how to pick the first middle index, or how the search range changes after a comparison?",
     hint1:
       "Start with 0-based bounds low = 0 and high = 8. Compute the first midpoint using mid = floor((low + high) / 2) and compare array[mid] with 31—what index do you check first, and how does its value compare to 31?",
