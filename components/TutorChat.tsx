@@ -10,6 +10,10 @@ import {
   type ReactNode,
 } from "react";
 import { CONCEPT_CARD } from "@/lib/conceptCard";
+import {
+  getTutorMessageTemplate,
+  type TutorMessageTemplate,
+} from "@/lib/responseTemplates";
 import type { ChatMessage, RunState } from "@/lib/types";
 
 interface TutorChatProps {
@@ -20,6 +24,7 @@ interface TutorChatProps {
   onSubmitMessage: () => void;
   onShowSolution: () => void;
   onStartNewRun: () => void;
+  onScrollDock?: () => void;
   isLoading: boolean;
   errorMessage: string | null;
   onDismissError: () => void;
@@ -88,29 +93,26 @@ function splitHintIntoBlocks(content: string): {
 function HintCard({
   message,
   isActive,
+  template,
 }: {
   message: ChatMessage;
   isActive: boolean;
+  template: TutorMessageTemplate;
 }) {
-  const hintNumber = message.actionBadge === "Hint 2" ? 2 : 1;
-  const purposeLabel =
-    hintNumber === 1
-      ? "Bounds & first midpoint"
-      : "Narrowing the search interval";
   const { lead, steps, closingQuestion } = splitHintIntoBlocks(message.content);
 
   return (
     <div
       className={`rounded-[12px] border border-[var(--rule)] border-l-[3px] bg-[var(--card)] p-4 sm:p-6 ${
-        isActive ? "border-l-[var(--accent)]" : "border-l-[var(--rule)]"
+        isActive ? template.accentBorderClass : "border-l-[var(--rule)]"
       }`}
     >
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-[15px] font-semibold text-[var(--ink)] sm:text-base">
-          Hint {hintNumber} of 2
+          {template.heading}
         </h3>
         <span className="text-xs font-medium text-[var(--ink-soft)]">
-          {purposeLabel}
+          {template.sublabel}
         </span>
       </div>
 
@@ -279,6 +281,32 @@ function splitEvidenceSentences(text: string): string[] {
     .filter(Boolean);
   return sentences.slice(0, 3);
 }
+function StructuredStateCard({
+  message,
+  template,
+}: {
+  message: ChatMessage;
+  template: TutorMessageTemplate;
+}) {
+  return (
+    <div
+      className={`rounded-[12px] border border-[var(--rule)] border-l-[3px] bg-[var(--card)] p-4 sm:p-6 ${template.accentBorderClass}`}
+    >
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-[15px] font-semibold text-[var(--ink)] sm:text-base">
+          {template.heading}
+        </h3>
+        <span className="text-xs font-medium text-[var(--ink-soft)]">
+          {template.sublabel}
+        </span>
+      </div>
+      <p className="max-w-[65ch] whitespace-pre-wrap text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
+        {renderWithInlineCode(message.content)}
+      </p>
+    </div>
+  );
+}
+
 function MessageBubble({
   message,
   isActiveHint,
@@ -296,28 +324,23 @@ function MessageBubble({
     );
   }
 
-  if (message.actionBadge === "Hint 1" || message.actionBadge === "Hint 2") {
-    return <HintCard message={message} isActive={isActiveHint} />;
+  const template = getTutorMessageTemplate(message);
+
+  if (template.variant === "PARTIAL_HINT" || template.variant === "INCORRECT_HINT") {
+    return (
+      <HintCard
+        message={message}
+        isActive={isActiveHint}
+        template={template}
+      />
+    );
   }
 
-  if (message.actionBadge === "Worked Solution") {
+  if (template.variant === "WORKED_SOLUTION") {
     return <WorkedSolutionCard message={message} />;
   }
 
-  return (
-    <div className="flex justify-start">
-      <div className="max-w-[65ch] space-y-2 text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
-        {message.actionBadge && message.actionBadge !== "Redirect" && (
-          <h3 className="text-[15px] font-semibold text-[var(--ink)] sm:text-base">
-            {message.actionBadge}
-          </h3>
-        )}
-        <p className="whitespace-pre-wrap">
-          {renderWithInlineCode(message.content)}
-        </p>
-      </div>
-    </div>
-  );
+  return <StructuredStateCard message={message} template={template} />;
 }
 
 export function TutorChat({
@@ -328,6 +351,7 @@ export function TutorChat({
   onSubmitMessage,
   onShowSolution,
   onStartNewRun,
+  onScrollDock,
   isLoading,
   errorMessage,
   onDismissError,
@@ -352,6 +376,9 @@ export function TutorChat({
   const updateScrollIndicator = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
+    if (el.scrollTop > 16) {
+      onScrollDock?.();
+    }
     const maxScroll = el.scrollHeight - el.clientHeight;
     if (maxScroll <= 4) {
       setScrollState({ scrollable: false, progress: 0 });
@@ -361,7 +388,7 @@ export function TutorChat({
       scrollable: true,
       progress: Math.min(1, Math.max(0, el.scrollTop / maxScroll)),
     });
-  }, []);
+  }, [onScrollDock]);
 
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });

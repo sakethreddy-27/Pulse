@@ -10,7 +10,11 @@ const GEMINI_MODELS = [
   "gemini-3.1-flash-lite",
 ] as const;
 const TOTAL_TIMEOUT_MS = 12_000;
-const PER_ATTEMPT_TIMEOUT_MS = 3_500;
+const GEMMA_TIMEOUT_MS = 2_500;
+const GEMINI_TIMEOUT_MS = 6_000;
+const MODEL_COOLDOWN_MS = 60_000;
+
+const modelCooldownUntil = new Map<string, number>();
 
 const RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -75,6 +79,15 @@ export async function callGeminiTutor(
   let lastError: unknown;
 
   for (const model of GEMINI_MODELS) {
+    const cooldownExpiry = modelCooldownUntil.get(model) ?? 0;
+    if (Date.now() < cooldownExpiry) {
+      continue;
+    }
+
+    const perModelTimeout = model.startsWith("gemma-")
+      ? GEMMA_TIMEOUT_MS
+      : GEMINI_TIMEOUT_MS;
+
     // Up to 2 attempts per model (initial + 1 retry ONLY on invalid JSON / Zod failure)
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const remainingMs = deadline - Date.now();
@@ -83,7 +96,7 @@ export async function callGeminiTutor(
       }
 
       const controller = new AbortController();
-      const attemptTimeoutMs = Math.min(PER_ATTEMPT_TIMEOUT_MS, remainingMs);
+      const attemptTimeoutMs = Math.min(perModelTimeout, remainingMs);
       const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
 
       try {
@@ -121,7 +134,8 @@ export async function callGeminiTutor(
 
         return validated.data;
       } catch (err) {
-        // Network, 429 quota, or abort/timeout errors move to the next model
+        // Put overloaded/timed-out model on brief cooldown so subsequent turns skip straight to healthy models
+        modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
         lastError = err;
         break;
       } finally {

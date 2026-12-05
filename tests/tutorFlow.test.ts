@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONCEPT_CARD } from "@/lib/conceptCard";
 import { retrieveConceptChunks } from "@/lib/conceptRetriever";
+import { getTutorMessageTemplate } from "@/lib/responseTemplates";
 import {
   applyTransition,
   createInitialRunState,
@@ -584,5 +585,65 @@ describe("AI Learning Companion — Phase 1 Core Engine & Route Integration", ()
     expect(t2.json.runState.hintsUsed).toBe(2);
     expect(t2.json.runState.maxHints - t2.json.runState.hintsUsed).toBe(0);
     expect(t2.json.runState.messages.at(-1)?.actionBadge).toBe("Hint 2");
+  });
+
+  it("16. Predefined response templates cover all tutor states cleanly", () => {
+    const base = {
+      id: "m1",
+      role: "tutor" as const,
+      content: "Sample",
+      turn: 1,
+      timestamp: "2026-01-01T00:00:00Z",
+    };
+
+    expect(
+      getTutorMessageTemplate({
+        ...base,
+        actionBadge: "Correct",
+        classification: "CORRECT",
+      }).variant
+    ).toBe("CORRECT");
+    expect(
+      getTutorMessageTemplate({
+        ...base,
+        actionBadge: "Hint 1",
+        classification: "PARTIAL",
+      }).variant
+    ).toBe("PARTIAL_HINT");
+    expect(
+      getTutorMessageTemplate({
+        ...base,
+        actionBadge: "Hint 1",
+        classification: "INCORRECT",
+      }).variant
+    ).toBe("INCORRECT_HINT");
+    expect(
+      getTutorMessageTemplate({
+        ...base,
+        actionBadge: "Clarifying Question",
+        classification: "MISSING_INFO",
+      }).variant
+    ).toBe("CLARIFICATION");
+    expect(
+      getTutorMessageTemplate({
+        ...base,
+        actionBadge: "Redirect",
+        classification: "OFF_TOPIC",
+      }).variant
+    ).toBe("REDIRECT");
+    expect(
+      getTutorMessageTemplate({
+        ...base,
+        actionBadge: "Redirect",
+        classification: "PROMPT_INJECTION",
+      }).variant
+    ).toBe("GUARDRAIL");
+    expect(
+      getTutorMessageTemplate({
+        ...base,
+        actionBadge: "Worked Solution",
+        classification: "SHOW_SOLUTION_REQUEST",
+      }).variant
+    ).toBe("WORKED_SOLUTION");
   });
 });
