@@ -62,7 +62,7 @@ export function ConceptCardPanel({
                   ? "Move question to top"
                   : "Move question to left column"
               }
-              className="hidden min-h-[36px] cursor-pointer rounded-md border border-[var(--rule)] bg-[var(--card)] px-2.5 text-xs font-medium text-[var(--ink-soft)] transition hover:border-[var(--ink)] hover:text-[var(--ink)] lg:inline-flex lg:items-center"
+              className="hidden min-h-[44px] min-w-[44px] cursor-pointer rounded-md border border-[var(--rule)] bg-[var(--card)] px-2.5 text-xs font-medium text-[var(--ink-soft)] transition hover:border-[var(--ink)] hover:text-[var(--ink)] lg:inline-flex lg:items-center"
             >
               {dockedLeft ? "Move to top" : "Dock left"}
             </button>
