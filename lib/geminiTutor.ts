@@ -10,6 +10,7 @@ const GEMINI_MODELS = [
   "gemini-3.1-flash-lite",
 ] as const;
 const TOTAL_TIMEOUT_MS = 12_000;
+const PER_ATTEMPT_TIMEOUT_MS = 3_500;
 
 const RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -82,7 +83,8 @@ export async function callGeminiTutor(
       }
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), remainingMs);
+      const attemptTimeoutMs = Math.min(PER_ATTEMPT_TIMEOUT_MS, remainingMs);
+      const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
 
       try {
         const response = await ai.models.generateContent({

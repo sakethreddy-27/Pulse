@@ -12,6 +12,9 @@ const SHOW_SOLUTION_PATTERNS: readonly RegExp[] = [
 const BINARY_SEARCH_TOPIC_PATTERN =
   /\b(binary|search|low|high|mid|middle|index|indices|array|target|floor)\b|-?\d+/i;
 
+const HELP_OR_CONFUSION_PATTERN =
+  /\b(hint|help|stuck|confused|don'?t\s+(?:get|understand)|did\s*not\s+(?:get|understand)|didnot\s+(?:get|understand)|explain\s+(?:the\s+)?question|what\s+(?:do|should)\s+i\s+do)\b/i;
+
 function isCorrectBinarySearchTrace(text: string): boolean {
   const hasInitialBounds = /\b0\b/.test(text) && /\b8\b/.test(text);
   const hasIter1 = /\b4\b/.test(text) && /\b23\b/.test(text);
@@ -93,6 +96,19 @@ export function generateFallbackTutorResponse(
         "You requested the worked solution directly before completing the full trace.",
       recommendedNextStep:
         "Re-trace Binary Search on [3, 8, 12, 17, 23, 31, 38, 42, 56] for target 12 using the 5 required checkpoints.",
+    };
+  }
+
+  if (HELP_OR_CONFUSION_PATTERN.test(trimmed)) {
+    const useHint1 = runState.hintsUsed === 0;
+    return {
+      classification: "INCORRECT",
+      detectedMisconception: "Learner asked for guidance or clarification of the problem",
+      tutorReply: useHint1 ? CONCEPT_CARD.hints.hint1 : CONCEPT_CARD.hints.hint2,
+      evidenceExplanation:
+        "You asked for a hint or clarification on how to trace the problem.",
+      recommendedNextStep:
+        "Write out low = 0, high = 8, compute mid = floor((0 + 8) / 2), and compare array[mid] with 31.",
     };
   }
 
