@@ -404,15 +404,21 @@ export function TutorChat({
     const el = scrollRef.current;
     if (!el) return;
     const currentTop = el.scrollTop;
+    const prevTop = lastScrollTopRef.current;
     lastScrollTopRef.current = currentTop;
 
     const now = Date.now();
-    const cooldownActive = now - lastTransitionAtRef.current < 600;
+    const cooldownActive = now - lastTransitionAtRef.current < 900;
 
-    // Only transition State 1 -> State 2 on scroll down past 80px.
-    // State 2 -> State 1 is handled exclusively by upward wheel/touch intent at scrollTop === 0
-    // so layout resizing can never ping-pong between states.
-    if (!cooldownActive && onScrollStateChange && !dockedLeft && currentTop > 80) {
+    // Only transition State 1 -> State 2 when actively scrolling DOWN past 100px.
+    // State 2 -> State 1 is handled exclusively by upward wheel intent at scrollTop <= 1.
+    if (
+      !cooldownActive &&
+      onScrollStateChange &&
+      !dockedLeft &&
+      currentTop > 100 &&
+      currentTop > prevTop
+    ) {
       lastTransitionAtRef.current = now;
       onScrollStateChange(true);
     }
@@ -433,10 +439,10 @@ export function TutorChat({
       const el = scrollRef.current;
       if (!el || !dockedLeft || !onScrollStateChange) return;
       const now = Date.now();
-      if (now - lastTransitionAtRef.current < 600) return;
+      if (now - lastTransitionAtRef.current < 900) return;
 
-      // In State 2, an intentional upward wheel at the very top smoothly restores State 1
-      if (el.scrollTop <= 1 && e.deltaY < -24) {
+      // In State 2, an intentional upward wheel at the very top restores State 1
+      if (el.scrollTop <= 1 && e.deltaY < -30) {
         lastTransitionAtRef.current = now;
         el.scrollTop = 0;
         lastScrollTopRef.current = 0;
@@ -446,17 +452,20 @@ export function TutorChat({
     [dockedLeft, onScrollStateChange]
   );
 
+  // Auto-scroll to latest message ONLY when messages/loading change (never on layout state change)
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    const timer = setTimeout(updateScrollIndicator, 150);
-    return () => clearTimeout(timer);
-  }, [runState.messages.length, isLoading, isCompleted, updateScrollIndicator]);
+  }, [runState.messages.length, pendingMessage, isLoading, isCompleted]);
 
+  // Recompute scrollbar indicator after layout or message changes without scrolling
   useEffect(() => {
-    updateScrollIndicator();
+    const timer = setTimeout(updateScrollIndicator, 150);
     window.addEventListener("resize", updateScrollIndicator);
-    return () => window.removeEventListener("resize", updateScrollIndicator);
-  }, [updateScrollIndicator]);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", updateScrollIndicator);
+    };
+  }, [runState.messages.length, isLoading, isCompleted, dockedLeft, updateScrollIndicator]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
