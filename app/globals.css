@@ -29,10 +29,28 @@ body {
   font-family: var(--sans);
 }
 
+::view-transition-group(question-card),
+::view-transition-group(tutor-thread),
+::view-transition-group(top-bar-inner) {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(question-card),
+::view-transition-new(question-card),
+::view-transition-old(tutor-thread),
+::view-transition-new(tutor-thread) {
+  height: 100%;
+  object-fit: contain;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

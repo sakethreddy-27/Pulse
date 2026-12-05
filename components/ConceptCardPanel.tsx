@@ -31,7 +31,8 @@ export function ConceptCardPanel({
   return (
     <aside
       aria-labelledby="problem-title"
-      className={`shrink-0 overflow-y-auto overscroll-contain transition-all duration-300 ease-out ${
+      style={{ viewTransitionName: "question-card" }}
+      className={`shrink-0 overflow-y-auto overscroll-contain transition-[background-color,border-color,padding,border-radius] duration-300 ease-out ${
         dockedLeft
           ? "rounded-[14px] border border-[var(--rule)] bg-[var(--card)] p-4 sm:p-5 lg:h-full"
           : "border-b border-[var(--rule)] bg-[var(--paper)] pt-4 pb-5"

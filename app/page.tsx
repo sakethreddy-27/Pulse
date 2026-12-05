@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { ConceptCardPanel } from "@/components/ConceptCardPanel";
 import { TutorChat } from "@/components/TutorChat";
 import { createInitialRunState } from "@/lib/stateMachine";
@@ -71,6 +72,26 @@ export default function HomePage() {
     }
   }
 
+  function switchQuestionLayout(nextDocked: boolean) {
+    if (nextDocked === isQuestionDockedLeft) return;
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (
+      !reducedMotion &&
+      typeof document !== "undefined" &&
+      typeof document.startViewTransition === "function"
+    ) {
+      document.startViewTransition(() => {
+        flushSync(() => {
+          setIsQuestionDockedLeft(nextDocked);
+        });
+      });
+      return;
+    }
+    setIsQuestionDockedLeft(nextDocked);
+  }
+
   function handleStartNewRun() {
     setRunState(createInitialRunState());
     setInputValue("");
@@ -78,7 +99,7 @@ export default function HomePage() {
     setErrorMessage(null);
     setIsFallbackActive(false);
     setIsLoading(false);
-    setIsQuestionDockedLeft(false);
+    switchQuestionLayout(false);
   }
 
   return (
@@ -93,7 +114,8 @@ export default function HomePage() {
       {/* Fixed Top Bar */}
       <header className="shrink-0 border-b border-[var(--rule)] bg-[var(--paper)]">
         <div
-          className={`mx-auto flex h-14 items-center justify-between px-4 transition-all duration-300 ease-out sm:px-6 ${
+          style={{ viewTransitionName: "top-bar-inner" }}
+          className={`mx-auto flex h-14 items-center justify-between px-4 sm:px-6 ${
             isQuestionDockedLeft ? "max-w-[1120px]" : "max-w-[720px]"
           }`}
         >
@@ -115,7 +137,7 @@ export default function HomePage() {
 
       {/* Two-State Responsive Layout: State 1 (question at top) <-> State 2 (question on left) */}
       <main
-        className={`mx-auto grid min-h-0 w-full flex-1 grid-cols-1 grid-rows-[auto_1fr] gap-4 px-4 py-4 transition-all duration-300 ease-out sm:px-6 ${
+        className={`mx-auto grid min-h-0 w-full flex-1 grid-cols-1 grid-rows-[auto_1fr] gap-4 px-4 py-4 sm:px-6 ${
           isQuestionDockedLeft
             ? "max-w-[1120px] lg:grid-cols-[380px_1fr] lg:grid-rows-1 lg:gap-8 lg:py-6"
             : "max-w-[720px]"
@@ -124,15 +146,18 @@ export default function HomePage() {
         <ConceptCardPanel
           highlightFoundIndex={runState.status === "COMPLETED"}
           dockedLeft={isQuestionDockedLeft}
-          onToggleLayout={() => setIsQuestionDockedLeft((prev) => !prev)}
+          onToggleLayout={() => switchQuestionLayout(!isQuestionDockedLeft)}
         />
-        <div className="flex h-full min-h-0 flex-col">
+        <div
+          style={{ viewTransitionName: "tutor-thread" }}
+          className="flex h-full min-h-0 flex-col"
+        >
           <TutorChat
             runState={runState}
             inputValue={inputValue}
             pendingMessage={pendingMessage}
             dockedLeft={isQuestionDockedLeft}
-            onLayoutChange={setIsQuestionDockedLeft}
+            onLayoutChange={switchQuestionLayout}
             onInputChange={setInputValue}
             onSubmitMessage={() => void submitTurn("SUBMIT_MESSAGE")}
             onShowSolution={() => void submitTurn("SHOW_SOLUTION")}
