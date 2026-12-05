@@ -15,6 +15,7 @@ export default function HomePage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isFallbackActive, setIsFallbackActive] = useState(false);
+  const [isQuestionDockedLeft, setIsQuestionDockedLeft] = useState(false);
 
   async function submitTurn(action: LearnerAction) {
     if (isLoading || runState.status === "COMPLETED") return;
@@ -77,13 +78,18 @@ export default function HomePage() {
     setErrorMessage(null);
     setIsFallbackActive(false);
     setIsLoading(false);
+    setIsQuestionDockedLeft(false);
   }
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--paper)] text-[var(--ink)]">
       {/* Fixed Top Bar */}
       <header className="shrink-0 border-b border-[var(--rule)] bg-[var(--paper)]">
-        <div className="mx-auto flex h-14 max-w-[1132px] items-center justify-between px-4 sm:px-6">
+        <div
+          className={`mx-auto flex h-14 items-center justify-between px-4 transition-all duration-300 ease-out sm:px-6 ${
+            isQuestionDockedLeft ? "max-w-[1120px]" : "max-w-[720px]"
+          }`}
+        >
           <span
             className="text-xl font-semibold tracking-tight text-[var(--ink)]"
             style={{ fontFamily: "var(--serif)" }}
@@ -100,21 +106,29 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Stable Two-Column Desktop Layout (stacked with compact collapsible header on mobile) */}
-      <main className="mx-auto flex min-h-0 w-full max-w-[1132px] flex-1 flex-col gap-4 px-4 pt-4 sm:px-6 lg:grid lg:grid-cols-[380px_minmax(0,720px)] lg:justify-center lg:gap-8 lg:pt-6">
-        <div className="shrink-0 lg:h-[calc(100dvh-88px)]">
-          <ConceptCardPanel runState={runState} />
-        </div>
-
+      {/* Main Content: docks question to left column on desktop once scrolled */}
+      <main
+        className={`mx-auto flex min-h-0 w-full flex-1 px-4 transition-all duration-300 ease-out sm:px-6 ${
+          isQuestionDockedLeft
+            ? "max-w-[1120px] flex-col lg:grid lg:grid-cols-[400px_1fr] lg:gap-8 lg:pt-6"
+            : "max-w-[720px] flex-col"
+        }`}
+      >
+        <ConceptCardPanel
+          highlightFoundIndex={runState.status === "COMPLETED"}
+          dockedLeft={isQuestionDockedLeft}
+        />
         <div className="flex min-h-0 flex-1 flex-col">
           <TutorChat
             runState={runState}
             inputValue={inputValue}
             pendingMessage={pendingMessage}
+            dockedLeft={isQuestionDockedLeft}
             onInputChange={setInputValue}
             onSubmitMessage={() => void submitTurn("SUBMIT_MESSAGE")}
             onShowSolution={() => void submitTurn("SHOW_SOLUTION")}
             onStartNewRun={handleStartNewRun}
+            onScrollStateChange={setIsQuestionDockedLeft}
             isLoading={isLoading}
             errorMessage={errorMessage}
             onDismissError={() => setErrorMessage(null)}

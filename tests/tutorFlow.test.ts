@@ -646,4 +646,28 @@ describe("AI Learning Companion — Phase 1 Core Engine & Route Integration", ()
       }).variant
     ).toBe("WORKED_SOLUTION");
   });
+
+  it("17. Very long learner submissions (> 4000 chars) are handled cleanly without 400 error", async () => {
+    vi.spyOn(geminiTutorModule, "callGeminiTutor").mockResolvedValue({
+      classification: "CORRECT",
+      detectedMisconception: null,
+      tutorReply: "Great detailed explanation!",
+      evidenceExplanation:
+        "You provided a complete and accurate Binary Search trace.",
+      recommendedNextStep: CONCEPT_CARD.extensionNextStep,
+    });
+
+    const veryLongAnswer = `${VALID_CORRECT_TEXT}\n${"Additional detail on binary search halving. ".repeat(110)}`;
+    expect(veryLongAnswer.length).toBeGreaterThan(4000);
+
+    const res = await postTutor({
+      runState: createInitialRunState(),
+      learnerMessage: veryLongAnswer,
+      action: "SUBMIT_MESSAGE",
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.json.runState.status).toBe("COMPLETED");
+    expect(res.json.runState.summary?.label).toBe("Demonstrated Understanding");
+  });
 });

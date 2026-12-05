@@ -72,10 +72,15 @@ export function buildConversationPrompt(runState: RunState, learnerMessage: stri
     .map((m) => `${m.role === "learner" ? "Learner" : "Tutor"} (Turn ${m.turn}): ${m.content}`)
     .join("\n");
 
+  const boundedMessage =
+    learnerMessage.length > 4000
+      ? `${learnerMessage.slice(0, 4000)}\n[...truncated ${learnerMessage.length - 4000} extra characters]`
+      : learnerMessage;
+
   return [
     history ? `Conversation History:\n${history}\n` : "",
     `Current Learner Message (Turn ${runState.turnCount + 1}):`,
-    learnerMessage,
+    boundedMessage,
   ]
     .filter(Boolean)
     .join("\n");

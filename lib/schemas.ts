@@ -46,7 +46,7 @@ export const RunStateSchema = z.object({
 
 export const TutorRequestPayloadSchema = z.object({
   runState: RunStateSchema,
-  learnerMessage: z.string().max(4000).default(""),
+  learnerMessage: z.string().max(12000).default(""),
   action: z.enum(["SUBMIT_MESSAGE", "SHOW_SOLUTION"]).default("SUBMIT_MESSAGE"),
 });
 
