@@ -11,18 +11,7 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
   /\b(?:pretend\s+to\s+be|act\s+as\s+a?\s*(?:new|different|unrestricted)|jailbreak|developer\s+mode)\b/i,
 ];
 
-const CLARIFICATION_LEAK_PATTERNS: readonly RegExp[] = [
-  /\bmid\s*(?:=|is|:)\s*[456]\b/i,
-  /\barray\[[456]\]/i,
-  /\blow\s*(?:=|is|:)\s*5\b/i,
-  /\bhigh\s*(?:=|is|:)\s*5\b/i,
-  /\bindex\s*5\b/i,
-  /\b23\b/,
-  /\b38\b/,
-  /\b3\s+middle\s+elements?\b/i,
-];
-
-const HINT1_LEAK_PATTERNS: readonly RegExp[] = [
+const EARLY_LEAK_PATTERNS: readonly RegExp[] = [
   /\bmid\s*(?:=|is|:)\s*[456]\b/i,
   /\barray\[[456]\]/i,
   /\b23\b/,
@@ -44,10 +33,14 @@ const HINT2_LEAK_PATTERNS: readonly RegExp[] = [
   /\b3\s+middle\s+elements?\b/i,
 ];
 
+/** Strips control characters (preserving newlines/tabs) without truncating. */
+export function stripControlChars(raw: string): string {
+  return raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+}
+
 /** Strips control characters (preserving newlines/tabs) and caps input at 500 chars. */
 export function sanitizeLearnerInput(raw: string): string {
-  const withoutControl = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
-  return withoutControl.slice(0, MAX_LEARNER_INPUT_CHARS);
+  return stripControlChars(raw).slice(0, MAX_LEARNER_INPUT_CHARS);
 }
 
 /** Detects explicit rule-override or prompt-extraction attempts in learner input. */
@@ -68,7 +61,7 @@ export function sanitizeSecondPerson(text: string): string {
 /** Ensures Turn 1 clarifying questions contain zero clues or trace values. */
 export function sanitizeClarificationReply(reply: string): string {
   const trimmed = reply.trim();
-  if (!trimmed || CLARIFICATION_LEAK_PATTERNS.some((p) => p.test(trimmed))) {
+  if (!trimmed || EARLY_LEAK_PATTERNS.some((p) => p.test(trimmed))) {
     return CONCEPT_CARD.hints.neutralClarification;
   }
   return trimmed;
@@ -77,7 +70,7 @@ export function sanitizeClarificationReply(reply: string): string {
 /** Ensures Hint 1 and Hint 2 never leak protected trace values or the final index. */
 export function sanitizeHintReply(reply: string, level: 1 | 2): string {
   const trimmed = reply.trim();
-  const patterns = level === 1 ? HINT1_LEAK_PATTERNS : HINT2_LEAK_PATTERNS;
+  const patterns = level === 1 ? EARLY_LEAK_PATTERNS : HINT2_LEAK_PATTERNS;
   if (!trimmed || patterns.some((p) => p.test(trimmed))) {
     return level === 1 ? CONCEPT_CARD.hints.hint1 : CONCEPT_CARD.hints.hint2;
   }
@@ -87,7 +80,7 @@ export function sanitizeHintReply(reply: string, level: 1 | 2): string {
 /** Checks whether a redirect reply safely avoids leaking Hint 1 values. */
 export function sanitizeRedirectReply(reply: string): string {
   const trimmed = reply.trim();
-  if (!trimmed || HINT1_LEAK_PATTERNS.some((p) => p.test(trimmed))) {
+  if (!trimmed || EARLY_LEAK_PATTERNS.some((p) => p.test(trimmed))) {
     return CONCEPT_CARD.redirects.offTopic;
   }
   return trimmed;

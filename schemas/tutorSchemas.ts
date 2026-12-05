@@ -68,18 +68,27 @@ export const RunStateSchema = z.discriminatedUnion("status", [
   }),
 ]);
 
-export const TutorRequestPayloadSchema = z.object({
-  runState: RunStateSchema,
-  learnerMessage: z.string().max(500).default(""),
-  action: z.enum(["SUBMIT_MESSAGE", "SHOW_SOLUTION"]).default("SUBMIT_MESSAGE"),
-});
+export const TutorRequestPayloadSchema = z
+  .object({
+    runState: RunStateSchema,
+    learnerMessage: z.string().max(500).default(""),
+    action: z.enum(["SUBMIT_MESSAGE", "SHOW_SOLUTION"]).default("SUBMIT_MESSAGE"),
+  })
+  .strict();
 
-export const LLMTutorResponseSchema = z.object({
-  classification: ClassificationSchema,
-  detectedMisconception: z.string().nullable(),
-  tutorReply: z.string().min(1),
-  evidenceExplanation: z.string().nullable(),
-  recommendedNextStep: z.string().nullable(),
+export const LLMTutorResponseSchema = z
+  .object({
+    classification: ClassificationSchema,
+    detectedMisconception: z.string().nullable(),
+    tutorReply: z.string().min(1),
+    evidenceExplanation: z.string().nullable(),
+    recommendedNextStep: z.string().nullable(),
+  })
+  .strict();
+
+export const TutorApiResponseSchema = z.object({
+  runState: RunStateSchema,
+  isFallback: z.boolean(),
 });
 
 export type Classification = z.infer<typeof ClassificationSchema>;

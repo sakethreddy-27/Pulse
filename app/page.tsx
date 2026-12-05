@@ -4,8 +4,9 @@ import { useState } from "react";
 import { flushSync } from "react-dom";
 import { ConceptCardPanel } from "@/components/ConceptCardPanel";
 import { TutorChat } from "@/components/TutorChat";
+import { TutorApiResponseSchema } from "@/lib/schemas";
 import { createInitialRunState } from "@/lib/stateMachine";
-import type { LearnerAction, RunState, TutorApiResponse } from "@/lib/types";
+import type { LearnerAction, RunState } from "@/lib/types";
 
 export default function HomePage() {
   const [runState, setRunState] = useState<RunState>(() =>
@@ -56,9 +57,17 @@ export default function HomePage() {
         return;
       }
 
-      const apiResult = data as TutorApiResponse;
-      setRunState(apiResult.runState);
-      setIsFallbackActive(apiResult.isFallback);
+      const parsedApi = TutorApiResponseSchema.safeParse(data);
+      if (!parsedApi.success) {
+        if (action === "SUBMIT_MESSAGE") {
+          setInputValue(messageToSend);
+        }
+        setErrorMessage("Received an unexpected response from the tutor service.");
+        return;
+      }
+
+      setRunState(parsedApi.data.runState);
+      setIsFallbackActive(parsedApi.data.isFallback);
     } catch {
       if (action === "SUBMIT_MESSAGE") {
         setInputValue(messageToSend);

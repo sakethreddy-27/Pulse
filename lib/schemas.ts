@@ -10,4 +10,5 @@ export {
   RunStateSchema,
   TutorRequestPayloadSchema,
   LLMTutorResponseSchema,
+  TutorApiResponseSchema,
 } from "@/schemas/tutorSchemas";

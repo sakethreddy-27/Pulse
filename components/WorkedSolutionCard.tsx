@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrayStrip } from "./ArrayStrip";
 import { renderWithInlineCode } from "./inlineCode";
 import { CONCEPT_CARD } from "@/lib/conceptCard";
 import type { ChatMessage } from "@/lib/types";
@@ -21,39 +22,11 @@ export function WorkedSolutionCard({ message }: { message: ChatMessage }) {
             {renderWithInlineCode(leadText)}
           </p>
         )}
-        <div className="pb-5">
-          <ul
-            className="grid grid-cols-9 gap-1.5"
-            aria-label="Reference array highlighting target index"
-          >
-            {CONCEPT_CARD.practiceProblem.array.map((value, index) => {
-              const isTarget = index === finalIndex;
-              return (
-                <li
-                  key={index}
-                  aria-label={
-                    isTarget
-                      ? `Index ${index}, value ${value}, target`
-                      : `Index ${index}, value ${value}`
-                  }
-                  className={`relative grid aspect-[5/4] place-items-center rounded-[8px] font-mono text-[14px] font-medium ${
-                    isTarget
-                      ? "bg-[var(--accent)] text-white"
-                      : "bg-[var(--range)] text-[var(--ink)]"
-                  }`}
-                >
-                  <span aria-hidden="true">{value}</span>
-                  <span
-                    aria-hidden="true"
-                    className="absolute -bottom-5 left-1/2 -translate-x-1/2 font-mono text-[12px] font-normal text-[var(--ink-soft)]"
-                  >
-                    {index}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+        <ArrayStrip
+          highlightTarget
+          compact
+          ariaLabel="Reference array highlighting target index"
+        />
       </div>
 
       <div className="hidden sm:block">

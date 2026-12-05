@@ -1,7 +1,8 @@
-import { GoogleGenAI, Type, type Schema } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
+import { z } from "zod";
 import { buildConversationPrompt, buildSystemPrompt } from "./promptBuilder";
 import { LLMTutorResponseSchema } from "./schemas";
-import { CLASSIFICATIONS, type LLMTutorResponse, type RunState } from "./types";
+import type { LLMTutorResponse, RunState } from "./types";
 
 const GEMINI_MODELS = [
   "gemma-4-31b-it",
@@ -15,45 +16,7 @@ const GEMINI_TIMEOUT_MS = 6_000;
 const MODEL_COOLDOWN_MS = 60_000;
 
 const modelCooldownUntil = new Map<string, number>();
-
-const RESPONSE_SCHEMA: Schema = {
-  type: Type.OBJECT,
-  properties: {
-    classification: {
-      type: Type.STRING,
-      format: "enum",
-      enum: [...CLASSIFICATIONS],
-      description: "Classification of the learner's latest response.",
-    },
-    detectedMisconception: {
-      type: Type.STRING,
-      nullable: true,
-      description: "Specific misconception or missing step observed, or null if none.",
-    },
-    tutorReply: {
-      type: Type.STRING,
-      description:
-        "Socratic response, clarifying question, hint, or redirect grounded in the Concept Card.",
-    },
-    evidenceExplanation: {
-      type: Type.STRING,
-      nullable: true,
-      description: "Brief evidence-based explanation grounded in what the learner wrote.",
-    },
-    recommendedNextStep: {
-      type: Type.STRING,
-      nullable: true,
-      description: "One personalized next step for the learner.",
-    },
-  },
-  required: [
-    "classification",
-    "detectedMisconception",
-    "tutorReply",
-    "evidenceExplanation",
-    "recommendedNextStep",
-  ],
-};
+const RESPONSE_JSON_SCHEMA = z.toJSONSchema(LLMTutorResponseSchema);
 
 export class GeminiTutorError extends Error {
   constructor(message: string, public readonly causeError?: unknown) {
@@ -62,6 +25,12 @@ export class GeminiTutorError extends Error {
   }
 }
 
+/** Resets in-memory model cooldowns (intended for automated tests). */
+export function resetModelCooldowns(): void {
+  modelCooldownUntil.clear();
+}
+
+/** Calls the configured Gemma/Gemini model chain with per-model timeouts and Zod validation. */
 export async function callGeminiTutor(
   runState: RunState,
   learnerMessage: string
@@ -107,7 +76,7 @@ export async function callGeminiTutor(
             systemInstruction,
             temperature: 0.2,
             responseMimeType: "application/json",
-            responseSchema: RESPONSE_SCHEMA,
+            responseJsonSchema: RESPONSE_JSON_SCHEMA,
             abortSignal: controller.signal,
           },
         });
@@ -123,18 +92,17 @@ export async function callGeminiTutor(
           parsedJson = JSON.parse(rawText);
         } catch (parseErr) {
           lastError = parseErr;
-          continue; // Retry once on invalid JSON
+          continue;
         }
 
         const validated = LLMTutorResponseSchema.safeParse(parsedJson);
         if (!validated.success) {
           lastError = validated.error;
-          continue; // Retry once on schema mismatch
+          continue;
         }
 
         return validated.data;
       } catch (err) {
-        // Put overloaded/timed-out model on brief cooldown so subsequent turns skip straight to healthy models
         modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
         lastError = err;
         break;

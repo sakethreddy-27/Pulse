@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ArrayStrip } from "./ArrayStrip";
 import { CONCEPT_CARD, REFERENCE_VALUES } from "@/lib/conceptCard";
 
 interface ConceptCardPanelProps {
@@ -86,40 +87,11 @@ export function ConceptCardPanel({
         Explain each iteration to find target {REFERENCE_VALUES.target}, including bounds, midpoints, and elements inspected.
       </p>
 
-      <div className="mt-4 pb-5">
-        <ul
-          className="grid grid-cols-9 gap-1.5"
-          aria-label="Sorted array values and 0-based indices"
-        >
-          {CONCEPT_CARD.practiceProblem.array.map((value, index) => {
-            const isTarget = index === REFERENCE_VALUES.finalIndex;
-            const isHighlighted = highlightFoundIndex && isTarget;
-            const cellLabel = isTarget
-              ? `Index ${index}, value ${value}, target`
-              : `Index ${index}, value ${value}`;
-
-            return (
-              <li
-                key={index}
-                aria-label={cellLabel}
-                className={`relative grid aspect-[5/4] place-items-center rounded-[10px] font-mono text-[14px] font-medium transition-colors sm:text-base ${
-                  isHighlighted
-                    ? "bg-[var(--accent)] text-white"
-                    : "bg-[var(--range)] text-[var(--ink)]"
-                }`}
-              >
-                <span aria-hidden="true">{value}</span>
-                {isTarget && <span className="sr-only">target</span>}
-                <span
-                  aria-hidden="true"
-                  className="absolute -bottom-5 left-1/2 -translate-x-1/2 font-mono text-[12px] font-normal text-[var(--ink-soft)]"
-                >
-                  {index}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+      <div className="mt-4">
+        <ArrayStrip
+          highlightTarget={highlightFoundIndex}
+          ariaLabel="Sorted array values and 0-based indices"
+        />
       </div>
 
       <div

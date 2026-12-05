@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/tutor/route";
 import {
   binarySearchIndex,
@@ -13,6 +13,16 @@ import {
   LLMTutorResponseSchema,
   TutorRequestPayloadSchema,
 } from "@/schemas/tutorSchemas";
+
+const generateContentMock = vi.fn();
+
+vi.mock("@google/genai", () => ({
+  GoogleGenAI: class MockGoogleGenAI {
+    models = {
+      generateContent: generateContentMock,
+    };
+  },
+}));
 
 describe("Checkpoint Evaluator & Binary Search Reference", () => {
   it("accepts complete sample trace and rejects partial/linear traces", () => {
@@ -44,7 +54,7 @@ describe("Checkpoint Evaluator & Binary Search Reference", () => {
 });
 
 describe("Zod Schema Validation & Input Sanitization", () => {
-  it("validates valid LLMTutorResponse and rejects missing/wrong-type fields", () => {
+  it("validates valid LLMTutorResponse and rejects missing, wrong-type, and extra fields", () => {
     const valid = LLMTutorResponseSchema.safeParse({
       classification: "CORRECT",
       detectedMisconception: null,
@@ -67,9 +77,26 @@ describe("Zod Schema Validation & Input Sanitization", () => {
       }).success
     ).toBe(false);
     expect(
+      LLMTutorResponseSchema.safeParse({
+        classification: "CORRECT",
+        detectedMisconception: null,
+        tutorReply: "Ok",
+        evidenceExplanation: null,
+        recommendedNextStep: null,
+        extraSecretField: "unexpected",
+      }).success
+    ).toBe(false);
+    expect(
       TutorRequestPayloadSchema.safeParse({
         runState: createInitialRunState(),
         learnerMessage: 123,
+      }).success
+    ).toBe(false);
+    expect(
+      TutorRequestPayloadSchema.safeParse({
+        runState: createInitialRunState(),
+        learnerMessage: "hi",
+        extraField: true,
       }).success
     ).toBe(false);
   });
@@ -81,10 +108,62 @@ describe("Zod Schema Validation & Input Sanitization", () => {
   });
 });
 
-describe("Provider Failure Resilience", () => {
+describe("Gemini SDK Retry, Failover & Provider Failure Resilience", () => {
+  const originalKey = process.env.GEMINI_API_KEY;
+
+  beforeEach(() => {
+    process.env.GEMINI_API_KEY = "test-key-only";
+    geminiTutorModule.resetModelCooldowns();
+    generateContentMock.mockReset();
+  });
+
   afterEach(() => {
+    process.env.GEMINI_API_KEY = originalKey;
     vi.restoreAllMocks();
     resetRateLimiter();
+  });
+
+  it("retries once on malformed JSON and succeeds on second attempt", async () => {
+    generateContentMock
+      .mockResolvedValueOnce({ text: "{not-valid-json" })
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          classification: "INCORRECT",
+          detectedMisconception: "Guessed wrong value",
+          tutorReply: "Compute the first midpoint using floor((low + high) / 2).",
+          evidenceExplanation: null,
+          recommendedNextStep: null,
+        }),
+      });
+
+    const result = await geminiTutorModule.callGeminiTutor(
+      createInitialRunState(),
+      "it is 12"
+    );
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+    expect(result.classification).toBe("INCORRECT");
+  });
+
+  it("fails over across overloaded models and succeeds on healthy fallback model", async () => {
+    generateContentMock
+      .mockRejectedValueOnce(new Error("503 Unavailable"))
+      .mockRejectedValueOnce(new Error("503 Unavailable"))
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          classification: "CORRECT",
+          detectedMisconception: null,
+          tutorReply: "Spot on!",
+          evidenceExplanation: "Accurate trace.",
+          recommendedNextStep: "Try target 25.",
+        }),
+      });
+
+    const result = await geminiTutorModule.callGeminiTutor(
+      createInitialRunState(),
+      "complete trace"
+    );
+    expect(generateContentMock).toHaveBeenCalledTimes(3);
+    expect(result.classification).toBe("CORRECT");
   });
 
   it.each([
