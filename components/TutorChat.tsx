@@ -27,7 +27,7 @@ interface TutorChatProps {
 }
 
 const INLINE_CODE_REGEX =
-  /(`[^`]+`|mid\s*=\s*floor\(\([^)]+\)\s*\/\s*2\)|floor\(\([^)]+\)\s*\/\s*2\)|array\[[^\]]+\]|(?:low|high|mid)\s*=\s*[^.,;)]+|O\([^)]+\)|\[\d+,\s*\d+\])/g;
+  /(`[^`]+`|mid\s*=\s*floor\(\([^)]+\)\s*\/\s*2\)|floor\(\([^)]+\)\s*\/\s*2\)|array\[[^\]]+\]|(?:low|high|mid)\s*=\s*(?:mid\s*[+-]\s*1|[^\s.,;)]+)|O\([^)]+\)|\[\d+(?:,\s*\d+)+\])/g;
 
 function renderWithInlineCode(text: string): ReactNode[] {
   const parts = text.split(INLINE_CODE_REGEX);
@@ -106,16 +106,9 @@ function HintCard({
       }`}
     >
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h3 className="text-[15px] font-semibold text-[var(--ink)] sm:text-base">
-            Hint {hintNumber} of 2
-          </h3>
-          {isActive && (
-            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">
-              Active
-            </span>
-          )}
-        </div>
+        <h3 className="text-[15px] font-semibold text-[var(--ink)] sm:text-base">
+          Hint {hintNumber} of 2
+        </h3>
         <span className="text-xs font-medium text-[var(--ink-soft)]">
           {purposeLabel}
         </span>
@@ -133,7 +126,7 @@ function HintCard({
         )}
 
         {closingQuestion && (
-          <p className="font-medium text-[var(--ink)]">
+          <p className="font-semibold text-[var(--ink)]">
             {renderWithInlineCode(closingQuestion)}
           </p>
         )}
@@ -155,7 +148,7 @@ function WorkedSolutionCard({ message }: { message: ChatMessage }) {
         </h3>
         {leadText && (
           <p className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
-            {leadText}
+            {renderWithInlineCode(leadText)}
           </p>
         )}
         <div className="pb-5" aria-label="Reference array">
@@ -279,6 +272,13 @@ function WorkedSolutionCard({ message }: { message: ChatMessage }) {
   );
 }
 
+function splitEvidenceSentences(text: string): string[] {
+  const sentences = text
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return sentences.slice(0, 3);
+}
 function MessageBubble({
   message,
   isActiveHint,
@@ -453,12 +453,21 @@ export function TutorChat({
           {isCompleted && runState.summary && (
             <div className="space-y-6">
               <div className="border-l-2 border-[var(--rule)] pl-4">
-                <div className="mb-1.5 inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent)]">
+                <div className="mb-2 inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent)]">
                   {runState.summary.label}
                 </div>
-                <p className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
-                  {runState.summary.evidenceExplanation}
-                </p>
+                <div className="mb-1 text-xs font-medium uppercase tracking-wider text-[var(--ink-soft)]">
+                  {runState.summary.label === "Getting Started"
+                    ? "Where to focus"
+                    : "What you got right"}
+                </div>
+                <ul className="max-w-[65ch] list-disc space-y-1.5 pl-5 text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
+                  {splitEvidenceSentences(
+                    runState.summary.evidenceExplanation
+                  ).map((line, i) => (
+                    <li key={i}>{renderWithInlineCode(line)}</li>
+                  ))}
+                </ul>
               </div>
 
               <div className="border-l-2 border-[var(--rule)] pl-4">
@@ -510,8 +519,8 @@ export function TutorChat({
       <div className="shrink-0 border-t border-[var(--rule)] bg-[var(--paper)] pt-4 pb-6">
         <div className="mb-2 flex items-center justify-between text-xs font-medium text-[var(--ink-soft)]">
           <span>
-            Turn {runState.turnCount} of {runState.maxTurns} · {hintsLeft}{" "}
-            {hintsLeft === 1 ? "hint" : "hints"} left
+            Turn {runState.turnCount} of {runState.maxTurns} · Hints left:{" "}
+            {hintsLeft}
           </span>
           {isFallbackActive && (
             <span className="font-medium text-[var(--accent)]">

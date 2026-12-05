@@ -56,6 +56,10 @@ function hasPartialProgress(text: string): boolean {
 
 function isBriefAmbiguousAnswer(text: string): boolean {
   const words = text.trim().split(/\s+/);
+  // Numeric guesses (e.g. "i think that is 12", "-10") are wrong attempts (INCORRECT -> Hint 1), not MISSING_INFO
+  if (/-?\d+/.test(text)) {
+    return false;
+  }
   return words.length <= 8 && !hasPartialProgress(text);
 }
 

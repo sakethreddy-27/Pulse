@@ -245,7 +245,7 @@ export function applyTransition({
     nextStatus = "COMPLETED";
     actionBadge = "Worked Solution";
     const solutionLead =
-      "Here's how the search went—let's walk through the complete trace together:\n\n";
+      "You start with low = 0 and high = 8. Here is your complete step-by-step trace:\n\n";
     tutorReply = `${solutionLead}${CONCEPT_CARD.referenceSolution.formattedText}`;
     summary = buildWorkedSolutionSummary(
       runState,
