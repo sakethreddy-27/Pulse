@@ -11,6 +11,7 @@ export default function HomePage() {
     createInitialRunState()
   );
   const [inputValue, setInputValue] = useState("");
+  const [pendingMessage, setPendingMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isFallbackActive, setIsFallbackActive] = useState(false);
@@ -19,6 +20,12 @@ export default function HomePage() {
     if (isLoading || runState.status === "COMPLETED") return;
 
     const messageToSend = action === "SHOW_SOLUTION" ? "" : inputValue;
+    if (action === "SUBMIT_MESSAGE") {
+      setPendingMessage(messageToSend.trim() || "[Empty message]");
+      setInputValue("");
+    } else {
+      setPendingMessage("[Clicked Show Solution]");
+    }
     setIsLoading(true);
     setErrorMessage(null);
 
@@ -36,6 +43,9 @@ export default function HomePage() {
       const data = await response.json();
 
       if (!response.ok) {
+        if (action === "SUBMIT_MESSAGE") {
+          setInputValue(messageToSend);
+        }
         setErrorMessage(
           typeof data?.error === "string"
             ? data.error
@@ -47,14 +57,15 @@ export default function HomePage() {
       const apiResult = data as TutorApiResponse;
       setRunState(apiResult.runState);
       setIsFallbackActive(apiResult.isFallback);
-      if (action === "SUBMIT_MESSAGE") {
-        setInputValue("");
-      }
     } catch {
+      if (action === "SUBMIT_MESSAGE") {
+        setInputValue(messageToSend);
+      }
       setErrorMessage(
         "Network error: unable to reach the tutor service. Your progress is preserved—please try again."
       );
     } finally {
+      setPendingMessage(null);
       setIsLoading(false);
     }
   }
@@ -62,6 +73,7 @@ export default function HomePage() {
   function handleStartNewRun() {
     setRunState(createInitialRunState());
     setInputValue("");
+    setPendingMessage(null);
     setErrorMessage(null);
     setIsFallbackActive(false);
     setIsLoading(false);
@@ -96,6 +108,7 @@ export default function HomePage() {
         <TutorChat
           runState={runState}
           inputValue={inputValue}
+          pendingMessage={pendingMessage}
           onInputChange={setInputValue}
           onSubmitMessage={() => void submitTurn("SUBMIT_MESSAGE")}
           onShowSolution={() => void submitTurn("SHOW_SOLUTION")}

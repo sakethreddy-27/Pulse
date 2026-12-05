@@ -13,6 +13,7 @@ import type { ChatMessage, RunState } from "@/lib/types";
 interface TutorChatProps {
   runState: RunState;
   inputValue: string;
+  pendingMessage?: string | null;
   onInputChange: (value: string) => void;
   onSubmitMessage: () => void;
   onShowSolution: () => void;
@@ -53,6 +54,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
 export function TutorChat({
   runState,
   inputValue,
+  pendingMessage = null,
   onInputChange,
   onSubmitMessage,
   onShowSolution,
@@ -64,6 +66,7 @@ export function TutorChat({
 }: TutorChatProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [scrollState, setScrollState] = useState({
     scrollable: false,
     progress: 0,
@@ -101,6 +104,7 @@ export function TutorChat({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (isSendDisabled || isCompleted) return;
+    textareaRef.current?.blur();
     onSubmitMessage();
   };
 
@@ -108,6 +112,7 @@ export function TutorChat({
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (!isSendDisabled && !isCompleted) {
+        textareaRef.current?.blur();
         onSubmitMessage();
       }
     }
@@ -175,13 +180,21 @@ export function TutorChat({
           </>
         )}
 
+        {pendingMessage && (
+          <div className="flex justify-end">
+            <div className="max-w-[85%] rounded-[14px_4px_14px_14px] bg-[var(--ink)] px-4 py-3 text-[15px] leading-relaxed text-[var(--paper)]">
+              <p className="whitespace-pre-wrap">{pendingMessage}</p>
+            </div>
+          </div>
+        )}
+
         {isLoading && (
           <div className="flex items-center gap-2 text-[15px] text-[var(--ink-soft)]">
             <span
               aria-hidden="true"
               className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]"
             />
-            <span>Evaluating your trace…</span>
+            <span>Thinking…</span>
           </div>
         )}
         <div ref={feedEndRef} />
@@ -233,6 +246,7 @@ export function TutorChat({
               Your trace
             </label>
             <textarea
+              ref={textareaRef}
               id="learner-response-input"
               rows={3}
               value={inputValue}
