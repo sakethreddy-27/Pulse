@@ -81,6 +81,13 @@ export default function HomePage() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[var(--paper)] text-[var(--ink)]">
+      <a
+        href="#conversation-thread"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-[var(--ink)] focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--paper)]"
+      >
+        Skip to conversation
+      </a>
+
       {/* Fixed Top Bar */}
       <header className="shrink-0 border-b border-[var(--rule)] bg-[var(--paper)]">
         <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between px-4 sm:px-6">
@@ -93,7 +100,7 @@ export default function HomePage() {
           <button
             type="button"
             onClick={handleStartNewRun}
-            className="cursor-pointer rounded-full border border-[var(--ink)] bg-transparent px-3.5 py-1 text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--ink)] hover:text-[var(--paper)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            className="min-h-[44px] min-w-[44px] cursor-pointer rounded-full border border-[var(--ink)] bg-transparent px-4 py-1 text-sm font-medium text-[var(--ink)] transition hover:bg-[var(--ink)] hover:text-[var(--paper)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
             Start Over
           </button>

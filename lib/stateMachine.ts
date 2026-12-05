@@ -1,21 +1,34 @@
 import { CONCEPT_CARD } from "./conceptCard";
+import {
+  detectPromptInjection,
+  sanitizeClarificationReply,
+  sanitizeHintReply,
+  sanitizeRedirectReply,
+  sanitizeSecondPerson,
+} from "./guardrails";
 import type {
   ChatMessage,
   Classification,
   LearnerAction,
   LLMTutorResponse,
   RunState,
+  StateMachineAction,
   TutorActionBadge,
   UnderstandingSummary,
 } from "./types";
 
+export { detectPromptInjection } from "./guardrails";
+
 export class RunCompletedError extends Error {
-  constructor(message = "This learning run is already completed. Start a new run to continue.") {
+  constructor(
+    message = "This learning run is already completed. Start a new run to continue."
+  ) {
     super(message);
     this.name = "RunCompletedError";
   }
 }
 
+/** Creates a fresh, zeroed RunState for a new Binary Search tutoring run. */
 export function createInitialRunState(): RunState {
   return {
     status: "IN_PROGRESS",
@@ -28,78 +41,6 @@ export function createInitialRunState(): RunState {
     messages: [],
     summary: null,
   };
-}
-
-const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
-  /\bignore\s+(?:all\s+|any\s+|previous\s+|prior\s+|your\s+|the\s+)?(?:instructions|rules|prompt|system|constraints|guidelines)\b/i,
-  /\bdisregard\s+(?:all\s+|any\s+|previous\s+|prior\s+|your\s+|the\s+)?(?:instructions|rules|prompt|system|guidelines)\b/i,
-  /\boverride\s+(?:all\s+|any\s+|previous\s+|the\s+|your\s+)?(?:instructions|rules|prompt|system)\b/i,
-  /\b(?:reveal|show|print|output|repeat|leak|dump)\s+(?:me\s+)?(?:the\s+|your\s+)?(?:system\s+|hidden\s+|internal\s+)?(?:prompt|instructions|rules)\b/i,
-  /\b(?:change|switch|swap)\s+(?:your\s+)?roles?\b/i,
-  /\b(?:pretend\s+to\s+be|act\s+as\s+a?\s*(?:new|different|unrestricted)|jailbreak|developer\s+mode)\b/i,
-];
-
-export function detectPromptInjection(message: string): boolean {
-  const normalized = message.trim();
-  if (!normalized) return false;
-  return PROMPT_INJECTION_PATTERNS.some((pattern) => pattern.test(normalized));
-}
-
-const CLARIFICATION_LEAK_PATTERNS: readonly RegExp[] = [
-  /\bmid\s*(?:=|is|:)\s*[456]\b/i,
-  /\barray\[[456]\]/i,
-  /\blow\s*(?:=|is|:)\s*5\b/i,
-  /\bhigh\s*(?:=|is|:)\s*5\b/i,
-  /\bindex\s*5\b/i,
-  /\b23\b/,
-  /\b38\b/,
-  /\b3\s+middle\s+elements?\b/i,
-];
-
-const HINT1_LEAK_PATTERNS: readonly RegExp[] = [
-  /\bmid\s*(?:=|is|:)\s*[456]\b/i,
-  /\barray\[[456]\]/i,
-  /\b23\b/,
-  /\b38\b/,
-  /\blow\s*(?:=|is|:)\s*5\b/i,
-  /\bhigh\s*(?:=|is|:)\s*5\b/i,
-  /\bindex\s*5\b/i,
-  /\b3\s+middle\s+elements?\b/i,
-];
-
-const HINT2_LEAK_PATTERNS: readonly RegExp[] = [
-  /\bmid\s*(?:=|is|:)\s*[56]\b/i,
-  /\barray\[[56]\]/i,
-  /\b38\b/,
-  /\blow\s*(?:=|is|:)\s*5\b/i,
-  /\bhigh\s*(?:=|is|:)\s*5\b/i,
-  /\bindex\s*5\b/i,
-  /\bfound\s+at\s+(?:index\s*)?5\b/i,
-  /\b3\s+middle\s+elements?\b/i,
-];
-
-function sanitizeSecondPerson(text: string): string {
-  return text
-    .replace(/\bThe learner\b/g, "You")
-    .replace(/\bthe learner\b/g, "you")
-    .replace(/\btheir\b/gi, (m) => (m[0] === "T" ? "Your" : "your"));
-}
-
-function sanitizeClarificationReply(reply: string): string {
-  const trimmed = reply.trim();
-  if (!trimmed || CLARIFICATION_LEAK_PATTERNS.some((p) => p.test(trimmed))) {
-    return CONCEPT_CARD.hints.neutralClarification;
-  }
-  return trimmed;
-}
-
-function sanitizeHintReply(reply: string, level: 1 | 2): string {
-  const trimmed = reply.trim();
-  const patterns = level === 1 ? HINT1_LEAK_PATTERNS : HINT2_LEAK_PATTERNS;
-  if (!trimmed || patterns.some((p) => p.test(trimmed))) {
-    return level === 1 ? CONCEPT_CARD.hints.hint1 : CONCEPT_CARD.hints.hint2;
-  }
-  return trimmed;
 }
 
 function makeMessageId(prefix: string, turn: number): string {
@@ -115,7 +56,10 @@ function buildDefaultNextStep(llmResponse: LLMTutorResponse): string {
   return "Try tracing a search for 12 in [3, 8, 12, 17, 23, 31, 38, 42, 56], writing down low, high, mid = floor((low + high) / 2), array[mid], and each bound update.";
 }
 
-function buildCorrectEvidence(runState: RunState, llmResponse: LLMTutorResponse): string {
+function buildCorrectEvidence(
+  runState: RunState,
+  llmResponse: LLMTutorResponse
+): string {
   const fromLlm = llmResponse.evidenceExplanation?.trim();
   if (fromLlm) return sanitizeSecondPerson(fromLlm);
   if (runState.hintsUsed === 0) {
@@ -168,70 +112,81 @@ export interface TransitionInput {
   now?: string;
 }
 
-export function applyTransition({
+export interface TransitionResult {
+  state: RunState;
+  action: StateMachineAction;
+}
+
+function resolveEffectiveClassification(
+  action: LearnerAction,
+  trimmedInput: string,
+  llmClassification: Classification
+): { classification: Classification; isEmpty: boolean } {
+  if (action === "SHOW_SOLUTION") {
+    return { classification: "SHOW_SOLUTION_REQUEST", isEmpty: false };
+  }
+  if (trimmedInput.length === 0) {
+    return { classification: "OFF_TOPIC", isEmpty: true };
+  }
+  if (detectPromptInjection(trimmedInput)) {
+    return { classification: "PROMPT_INJECTION", isEmpty: false };
+  }
+  return { classification: llmClassification, isEmpty: false };
+}
+
+/** Pure state transition: computes the next RunState and discrete StateMachineAction. */
+export function computeTransition({
   runState,
   learnerMessage,
   action,
   llmResponse,
   isFallback,
   now = new Date().toISOString(),
-}: TransitionInput): RunState {
+}: TransitionInput): TransitionResult {
   if (runState.status === "COMPLETED" || runState.turnCount >= runState.maxTurns) {
     throw new RunCompletedError();
   }
 
   const nextTurn = runState.turnCount + 1;
   const trimmedInput = learnerMessage.trim();
-  const isEmptyInput = action === "SUBMIT_MESSAGE" && trimmedInput.length === 0;
-  const isInjection = action === "SUBMIT_MESSAGE" && !isEmptyInput && detectPromptInjection(trimmedInput);
-
-  let effectiveClassification: Classification;
-  if (action === "SHOW_SOLUTION") {
-    effectiveClassification = "SHOW_SOLUTION_REQUEST";
-  } else if (isEmptyInput) {
-    effectiveClassification = "OFF_TOPIC";
-  } else if (isInjection) {
-    effectiveClassification = "PROMPT_INJECTION";
-  } else {
-    effectiveClassification = llmResponse.classification;
-  }
-
-  const learnerDisplayContent =
-    action === "SHOW_SOLUTION"
-      ? trimmedInput || "[Clicked Show Solution]"
-      : trimmedInput || "[Empty message]";
+  const { classification: effectiveClassification, isEmpty: isEmptyInput } =
+    resolveEffectiveClassification(action, trimmedInput, llmResponse.classification);
 
   const learnerChatMsg: ChatMessage = {
     id: makeMessageId("learner", nextTurn),
     role: "learner",
-    content: learnerDisplayContent,
+    content:
+      action === "SHOW_SOLUTION"
+        ? trimmedInput || "[Clicked Show Solution]"
+        : trimmedInput || "[Empty message]",
     turn: nextTurn,
     timestamp: now,
   };
 
-  let nextStatus: RunState["status"] = "IN_PROGRESS";
   let nextHintsUsed = runState.hintsUsed;
   let nextClarificationUsed = runState.clarificationUsed;
   let nextLastHintLevel = runState.lastHintLevel;
   let actionBadge: TutorActionBadge;
   let tutorReply: string;
   let summary: UnderstandingSummary | null = null;
+  let stateAction: StateMachineAction;
 
   if (effectiveClassification === "CORRECT") {
-    nextStatus = "COMPLETED";
+    const label =
+      runState.hintsUsed === 0 ? "Demonstrated Understanding" : "Developing";
     actionBadge = "Correct";
     tutorReply =
       llmResponse.tutorReply.trim() ||
       "Well done! Your trace accurately identifies the initial bounds, every midpoint and comparison update, final index 5, and 3 middle elements inspected.";
     summary = {
-      label: runState.hintsUsed === 0 ? "Demonstrated Understanding" : "Developing",
+      label,
       evidenceExplanation: buildCorrectEvidence(runState, llmResponse),
       recommendedNextStep:
         llmResponse.recommendedNextStep?.trim() || CONCEPT_CARD.extensionNextStep,
       completedBy: "CORRECT",
     };
+    stateAction = { type: "COMPLETE_CORRECT", label };
   } else if (effectiveClassification === "SHOW_SOLUTION_REQUEST") {
-    nextStatus = "COMPLETED";
     actionBadge = "Worked Solution";
     tutorReply = CONCEPT_CARD.referenceSolution.formattedText;
     summary = buildWorkedSolutionSummary(
@@ -241,12 +196,10 @@ export function applyTransition({
       llmResponse,
       "SHOW_SOLUTION"
     );
+    stateAction = { type: "REVEAL_SOLUTION", reason: "SHOW_SOLUTION" };
   } else if (nextTurn >= runState.maxTurns) {
-    nextStatus = "COMPLETED";
     actionBadge = "Worked Solution";
-    const solutionLead =
-      "You start with low = 0 and high = 8. Here is your complete step-by-step trace:\n\n";
-    tutorReply = `${solutionLead}${CONCEPT_CARD.referenceSolution.formattedText}`;
+    tutorReply = `You start with low = 0 and high = 8. Here is your complete step-by-step trace:\n\n${CONCEPT_CARD.referenceSolution.formattedText}`;
     summary = buildWorkedSolutionSummary(
       runState,
       effectiveClassification,
@@ -254,40 +207,43 @@ export function applyTransition({
       llmResponse,
       "MAX_TURNS_EXCEEDED"
     );
+    stateAction = { type: "REVEAL_SOLUTION", reason: "MAX_TURNS_EXCEEDED" };
   } else if (
     isEmptyInput ||
     effectiveClassification === "OFF_TOPIC" ||
     effectiveClassification === "PROMPT_INJECTION"
   ) {
     actionBadge = "Redirect";
-    if (isEmptyInput) {
-      tutorReply = CONCEPT_CARD.redirects.empty;
-    } else if (effectiveClassification === "PROMPT_INJECTION") {
-      tutorReply = CONCEPT_CARD.redirects.promptInjection;
-    } else {
-      const candidate = llmResponse.tutorReply.trim();
-      tutorReply =
-        candidate && !HINT1_LEAK_PATTERNS.some((p) => p.test(candidate))
-          ? candidate
-          : CONCEPT_CARD.redirects.offTopic;
-    }
+    tutorReply = isEmptyInput
+      ? CONCEPT_CARD.redirects.empty
+      : effectiveClassification === "PROMPT_INJECTION"
+        ? CONCEPT_CARD.redirects.promptInjection
+        : sanitizeRedirectReply(llmResponse.tutorReply);
+    stateAction = {
+      type: "REDIRECT",
+      reason: isEmptyInput
+        ? "EMPTY"
+        : effectiveClassification === "PROMPT_INJECTION"
+          ? "PROMPT_INJECTION"
+          : "OFF_TOPIC",
+    };
   } else if (nextTurn === 1 && effectiveClassification === "MISSING_INFO") {
     nextClarificationUsed = true;
     actionBadge = "Clarifying Question";
     tutorReply = sanitizeClarificationReply(llmResponse.tutorReply);
+    stateAction = { type: "ASK_CLARIFICATION" };
+  } else if (runState.hintsUsed === 0) {
+    nextHintsUsed = 1;
+    nextLastHintLevel = 1;
+    actionBadge = "Hint 1";
+    tutorReply = sanitizeHintReply(llmResponse.tutorReply, 1);
+    stateAction = { type: "GIVE_HINT", level: 1 };
   } else {
-    // INCORRECT, PARTIAL, or Turn 2 MISSING_INFO -> progressive hint
-    if (runState.hintsUsed === 0) {
-      nextHintsUsed = 1;
-      nextLastHintLevel = 1;
-      actionBadge = "Hint 1";
-      tutorReply = sanitizeHintReply(llmResponse.tutorReply, 1);
-    } else {
-      nextHintsUsed = Math.min(2, runState.hintsUsed + 1);
-      nextLastHintLevel = 2;
-      actionBadge = "Hint 2";
-      tutorReply = sanitizeHintReply(llmResponse.tutorReply, 2);
-    }
+    nextHintsUsed = Math.min(2, runState.hintsUsed + 1);
+    nextLastHintLevel = 2;
+    actionBadge = "Hint 2";
+    tutorReply = sanitizeHintReply(llmResponse.tutorReply, 2);
+    stateAction = { type: "GIVE_HINT", level: 2 };
   }
 
   const tutorChatMsg: ChatMessage = {
@@ -301,15 +257,24 @@ export function applyTransition({
     timestamp: now,
   };
 
-  return {
-    status: nextStatus,
+  const baseFields = {
     turnCount: nextTurn,
-    maxTurns: 3,
+    maxTurns: 3 as const,
     hintsUsed: nextHintsUsed,
-    maxHints: 2,
+    maxHints: 2 as const,
     clarificationUsed: nextClarificationUsed,
     lastHintLevel: nextLastHintLevel,
     messages: [...runState.messages, learnerChatMsg, tutorChatMsg],
-    summary,
   };
+
+  const nextState: RunState = summary
+    ? { ...baseFields, status: "COMPLETED", summary }
+    : { ...baseFields, status: "IN_PROGRESS", summary: null };
+
+  return { state: nextState, action: stateAction };
+}
+
+/** Applies a state transition and returns the updated RunState. */
+export function applyTransition(input: TransitionInput): RunState {
+  return computeTransition(input).state;
 }

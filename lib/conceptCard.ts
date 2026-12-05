@@ -1,3 +1,14 @@
+/** Immutable reference values for the Binary Search Concept Card. */
+export const REFERENCE_VALUES = {
+  array: [3, 8, 12, 17, 23, 31, 38, 42, 56] as readonly number[],
+  target: 31,
+  initialLow: 0,
+  initialHigh: 8,
+  midSequence: [4, 6, 5] as readonly number[],
+  finalIndex: 5,
+  middleElementsInspected: 3,
+} as const;
+
 export const CONCEPT_CARD = {
   topic: "Binary Search",
   title: "Binary Search on a Sorted Array",
@@ -28,8 +39,8 @@ export const CONCEPT_CARD = {
   practiceProblem: {
     prompt:
       "Trace Binary Search on the sorted array below. Explain every iteration.",
-    array: [3, 8, 12, 17, 23, 31, 38, 42, 56] as readonly number[],
-    target: 31,
+    array: REFERENCE_VALUES.array,
+    target: REFERENCE_VALUES.target,
   },
   requiredItems: [
     "Initial low and high indices (0-indexed).",

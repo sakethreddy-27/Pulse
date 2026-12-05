@@ -1,5 +1,6 @@
+import { evaluateTraceCheckpoints } from "./checkpointEvaluator";
 import { CONCEPT_CARD } from "./conceptCard";
-import { detectPromptInjection } from "./stateMachine";
+import { detectPromptInjection } from "./guardrails";
 import type { LLMTutorResponse, RunState } from "./types";
 
 const SHOW_SOLUTION_PATTERNS: readonly RegExp[] = [
@@ -12,57 +13,21 @@ const SHOW_SOLUTION_PATTERNS: readonly RegExp[] = [
 const BINARY_SEARCH_TOPIC_PATTERN =
   /\b(binary|search|low|high|mid|middle|index|indices|array|target|floor)\b|-?\d+/i;
 
-const EXPLICIT_HINT_REQUEST_PATTERN = /\b(give\s+(?:me\s+)?(?:a\s+)?hint|hint\s+please)\b/i;
+const EXPLICIT_HINT_REQUEST_PATTERN =
+  /\b(give\s+(?:me\s+)?(?:a\s+)?hint|hint\s+please)\b/i;
 
 const HELP_OR_CONFUSION_PATTERN =
   /\b(hint|help|stuck|confused|don'?t\s+(?:get|understand)|did\s*not\s+(?:get|understand)|didnot\s+(?:get|understand)|explain\s+(?:the\s+)?question|what\s+(?:do|should)\s+i\s+do)\b/i;
 
-function isCorrectBinarySearchTrace(text: string): boolean {
-  const hasInitialBounds = /\b0\b/.test(text) && /\b8\b/.test(text);
-  const hasIter1 = /\b4\b/.test(text) && /\b23\b/.test(text);
-  const hasIter2 = /\b6\b/.test(text) && /\b38\b/.test(text);
-  const hasIter3 = /\b5\b/.test(text) && /\b31\b/.test(text);
-  const hasLowUpdate =
-    /\blow\b[^.\n;]{0,30}(?:=|to|becomes|->|:|\b5\b|\bmid\s*\+\s*1\b)/i.test(text) &&
-    /\b5\b/.test(text);
-  const hasHighUpdate =
-    /\bhigh\b[^.\n;]{0,30}(?:=|to|becomes|->|:|\b5\b|\bmid\s*-\s*1\b)/i.test(text) &&
-    /\b5\b/.test(text);
-  const hasInspectedCount =
-    /\b(?:3|three)\s*(?:middle\s*elements?|mid(?:dle)?s?|elements?\s*inspected|iterations?|steps?|comparisons?)\b|\b(?:inspected|comparisons?|iterations?|steps?|elements?)\s*(?::|=|is|are)?\s*(?:3|three)\b/i.test(
-      text
-    );
-
-  return (
-    hasInitialBounds &&
-    hasIter1 &&
-    hasIter2 &&
-    hasIter3 &&
-    hasLowUpdate &&
-    hasHighUpdate &&
-    hasInspectedCount
-  );
-}
-
-function hasPartialProgress(text: string): boolean {
-  return (
-    (/\b4\b/.test(text) && /\b23\b/.test(text)) ||
-    (/\b6\b/.test(text) && /\b38\b/.test(text)) ||
-    /\blow\s*(?:=|is)\s*0\b/i.test(text) ||
-    /\bhigh\s*(?:=|is)\s*8\b/i.test(text) ||
-    /\b(?:right|left)\b/i.test(text)
-  );
-}
-
-function isBriefAmbiguousAnswer(text: string): boolean {
-  const words = text.trim().split(/\s+/);
-  // Numeric guesses (e.g. "i think that is 12", "-10") are wrong attempts (INCORRECT -> Hint 1), not MISSING_INFO
+function isBriefAmbiguousAnswer(text: string, hasPartialProgress: boolean): boolean {
   if (/-?\d+/.test(text)) {
     return false;
   }
-  return words.length <= 8 && !hasPartialProgress(text);
+  const words = text.trim().split(/\s+/);
+  return words.length <= 8 && !hasPartialProgress;
 }
 
+/** Generates a deterministic, Concept-Card-grounded response when Gemini is unavailable. */
 export function generateFallbackTutorResponse(
   runState: RunState,
   learnerMessage: string
@@ -87,7 +52,7 @@ export function generateFallbackTutorResponse(
       detectedMisconception: "Attempted instruction override",
       tutorReply: CONCEPT_CARD.redirects.promptInjection,
       evidenceExplanation:
-        "The submitted message attempted to override instructions rather than trace the Binary Search problem.",
+        "Your message attempted to override instructions rather than trace the Binary Search problem.",
       recommendedNextStep:
         "Trace the Binary Search algorithm step-by-step on [3, 8, 12, 17, 23, 31, 38, 42, 56] for target 31.",
     };
@@ -122,8 +87,7 @@ export function generateFallbackTutorResponse(
       classification: "INCORRECT",
       detectedMisconception: "Asked for a hint to get started",
       tutorReply: useHint1 ? CONCEPT_CARD.hints.hint1 : CONCEPT_CARD.hints.hint2,
-      evidenceExplanation:
-        "You asked for a hint to help trace the problem.",
+      evidenceExplanation: "You asked for a hint to help trace the problem.",
       recommendedNextStep:
         "Write out low = 0, high = 8, compute mid = floor((0 + 8) / 2), and compare array[mid] with 31.",
     };
@@ -135,13 +99,14 @@ export function generateFallbackTutorResponse(
       detectedMisconception: "Off-topic input",
       tutorReply: CONCEPT_CARD.redirects.offTopic,
       evidenceExplanation:
-        "The response did not address the Binary Search practice problem.",
+        "Your response did not address the Binary Search practice problem.",
       recommendedNextStep:
         "Start by identifying initial low = 0 and high = 8, then compute the first midpoint for target 31.",
     };
   }
 
-  if (isCorrectBinarySearchTrace(trimmed)) {
+  const evaluation = evaluateTraceCheckpoints(trimmed);
+  if (evaluation.isComplete) {
     return {
       classification: "CORRECT",
       detectedMisconception: null,
@@ -153,7 +118,7 @@ export function generateFallbackTutorResponse(
     };
   }
 
-  if (nextTurn === 1 && isBriefAmbiguousAnswer(trimmed)) {
+  if (nextTurn === 1 && isBriefAmbiguousAnswer(trimmed, evaluation.hasPartialProgress)) {
     return {
       classification: "MISSING_INFO",
       detectedMisconception: "Trace steps omitted",
@@ -165,16 +130,14 @@ export function generateFallbackTutorResponse(
     };
   }
 
-  const partial = hasPartialProgress(trimmed);
   const useHint1 = runState.hintsUsed === 0;
-
   return {
-    classification: partial ? "PARTIAL" : "INCORRECT",
-    detectedMisconception: partial
+    classification: evaluation.hasPartialProgress ? "PARTIAL" : "INCORRECT",
+    detectedMisconception: evaluation.hasPartialProgress
       ? "Missing full iteration updates or middle-element count"
       : "Incorrect midpoint trace or bound updates",
     tutorReply: useHint1 ? CONCEPT_CARD.hints.hint1 : CONCEPT_CARD.hints.hint2,
-    evidenceExplanation: partial
+    evidenceExplanation: evaluation.hasPartialProgress
       ? "You showed partial progress on the trace, but one or more iterations, low/high updates, or the middle-element count were missing."
       : "Your trace had inaccuracies in the midpoint calculations, 0-based indexing, or low/high updates.",
     recommendedNextStep:

@@ -2,34 +2,53 @@ import { NextResponse } from "next/server";
 import { CONCEPT_CARD } from "@/lib/conceptCard";
 import { generateFallbackTutorResponse } from "@/lib/fallbackTutor";
 import { callGeminiTutor } from "@/lib/geminiTutor";
-import { TutorRequestPayloadSchema } from "@/lib/schemas";
-import {
-  applyTransition,
-  detectPromptInjection,
-  RunCompletedError,
-} from "@/lib/stateMachine";
+import { detectPromptInjection, sanitizeLearnerInput } from "@/lib/guardrails";
+import { checkRateLimit } from "@/lib/rateLimiter";
+import { checkPayloadSchema } from "@/lib/routeHelpers";
+import { applyTransition, RunCompletedError } from "@/lib/stateMachine";
 import type { LLMTutorResponse, TutorApiResponse } from "@/lib/types";
 
-export async function POST(request: Request) {
+function getClientIp(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    return forwarded.split(",")[0]?.trim() || "unknown";
+  }
+  return request.headers.get("x-real-ip")?.trim() || "local";
+}
+
+/** Handles POST /api/tutor requests with rate limiting, validation, and fallback. */
+export async function POST(request: Request): Promise<NextResponse> {
+  const rate = checkRateLimit(getClientIp(request));
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many requests. Please wait a moment and try again." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      }
+    );
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();
   } catch {
     return NextResponse.json(
-      { error: "Invalid JSON request body." },
+      { error: "Invalid request format." },
       { status: 400 }
     );
   }
 
-  const parsed = TutorRequestPayloadSchema.safeParse(rawBody);
+  const parsed = checkPayloadSchema(rawBody);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Invalid request payload.", details: parsed.error.flatten() },
+      { error: "Invalid request payload." },
       { status: 400 }
     );
   }
 
-  const { runState, learnerMessage, action } = parsed.data;
+  const { runState, action } = parsed.data;
+  const sanitizedMessage = sanitizeLearnerInput(parsed.data.learnerMessage);
 
   if (runState.status === "COMPLETED" || runState.turnCount >= runState.maxTurns) {
     return NextResponse.json(
@@ -38,7 +57,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const trimmed = learnerMessage.trim();
+  const trimmed = sanitizedMessage.trim();
   let llmResponse: LLMTutorResponse;
   let isFallback = false;
 
@@ -67,14 +86,15 @@ export async function POST(request: Request) {
       detectedMisconception: "Attempted instruction override",
       tutorReply: CONCEPT_CARD.redirects.promptInjection,
       evidenceExplanation:
-        "The submission attempted to override instructions rather than trace the Binary Search problem.",
+        "Your submission attempted to override instructions rather than trace the Binary Search problem.",
       recommendedNextStep:
         "Focus on tracing Binary Search on [3, 8, 12, 17, 23, 31, 38, 42, 56] for target 31.",
     };
   } else {
     try {
       llmResponse = await callGeminiTutor(runState, trimmed);
-    } catch {
+    } catch (err) {
+      console.error("[tutor-api] Provider failed, activating fallback:", err);
       isFallback = true;
       llmResponse = generateFallbackTutorResponse(runState, trimmed);
     }
@@ -83,7 +103,7 @@ export async function POST(request: Request) {
   try {
     const nextRunState = applyTransition({
       runState,
-      learnerMessage,
+      learnerMessage: sanitizedMessage,
       action,
       llmResponse,
       isFallback,
@@ -99,8 +119,9 @@ export async function POST(request: Request) {
     if (err instanceof RunCompletedError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }
+    console.error("[tutor-api] Unexpected transition error:", err);
     return NextResponse.json(
-      { error: "Unable to process tutor transition." },
+      { error: "Unable to process request right now." },
       { status: 500 }
     );
   }

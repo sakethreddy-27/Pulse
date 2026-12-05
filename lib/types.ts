@@ -1,78 +1,39 @@
-export const CLASSIFICATIONS = [
-  "CORRECT",
-  "PARTIAL",
-  "INCORRECT",
-  "MISSING_INFO",
-  "SHOW_SOLUTION_REQUEST",
-  "OFF_TOPIC",
-  "PROMPT_INJECTION",
-] as const;
+import type { RunState } from "@/schemas/tutorSchemas";
 
-export type Classification = (typeof CLASSIFICATIONS)[number];
-
-export const UNDERSTANDING_LABELS = [
-  "Demonstrated Understanding",
-  "Developing",
-  "Getting Started",
-] as const;
-
-export type UnderstandingLabel = (typeof UNDERSTANDING_LABELS)[number];
+export {
+  CLASSIFICATIONS,
+  UNDERSTANDING_LABELS,
+  TUTOR_ACTION_BADGES,
+  type Classification,
+  type UnderstandingLabel,
+  type TutorActionBadge,
+  type ChatMessage,
+  type UnderstandingSummary,
+  type RunState,
+  type LLMTutorResponse,
+  type TutorRequestPayload,
+} from "@/schemas/tutorSchemas";
 
 export type RunStatus = "IN_PROGRESS" | "COMPLETED";
 
-export type TutorActionBadge =
-  | "Clarifying Question"
-  | "Hint 1"
-  | "Hint 2"
-  | "Redirect"
-  | "Worked Solution"
-  | "Correct";
-
 export type LearnerAction = "SUBMIT_MESSAGE" | "SHOW_SOLUTION";
 
-export interface ChatMessage {
-  id: string;
-  role: "learner" | "tutor";
-  content: string;
-  turn: number;
-  actionBadge?: TutorActionBadge;
-  classification?: Classification;
-  isFallback?: boolean;
-  timestamp: string;
-}
+export type TutorIntent =
+  | { kind: "CORRECT" }
+  | { kind: "PARTIAL" }
+  | { kind: "INCORRECT" }
+  | { kind: "CLARIFICATION_REQUEST" }
+  | { kind: "OFF_TOPIC" }
+  | { kind: "EMPTY" }
+  | { kind: "INJECTION" }
+  | { kind: "SHOW_SOLUTION" };
 
-export interface UnderstandingSummary {
-  label: UnderstandingLabel;
-  evidenceExplanation: string;
-  recommendedNextStep: string;
-  completedBy: "CORRECT" | "MAX_TURNS_EXCEEDED" | "SHOW_SOLUTION";
-}
-
-export interface RunState {
-  status: RunStatus;
-  turnCount: number;
-  maxTurns: 3;
-  hintsUsed: number;
-  maxHints: 2;
-  clarificationUsed: boolean;
-  lastHintLevel: 0 | 1 | 2;
-  messages: ChatMessage[];
-  summary: UnderstandingSummary | null;
-}
-
-export interface LLMTutorResponse {
-  classification: Classification;
-  detectedMisconception: string | null;
-  tutorReply: string;
-  evidenceExplanation: string | null;
-  recommendedNextStep: string | null;
-}
-
-export interface TutorRequestPayload {
-  runState: RunState;
-  learnerMessage: string;
-  action: LearnerAction;
-}
+export type StateMachineAction =
+  | { type: "COMPLETE_CORRECT"; label: "Demonstrated Understanding" | "Developing" }
+  | { type: "ASK_CLARIFICATION" }
+  | { type: "GIVE_HINT"; level: 1 | 2 }
+  | { type: "REVEAL_SOLUTION"; reason: "SHOW_SOLUTION" | "MAX_TURNS_EXCEEDED" }
+  | { type: "REDIRECT"; reason: "EMPTY" | "OFF_TOPIC" | "PROMPT_INJECTION" };
 
 export interface TutorApiResponse {
   runState: RunState;
