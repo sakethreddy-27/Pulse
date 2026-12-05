@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -20,12 +19,10 @@ interface TutorChatProps {
   runState: RunState;
   inputValue: string;
   pendingMessage?: string | null;
-  dockedLeft?: boolean;
   onInputChange: (value: string) => void;
   onSubmitMessage: () => void;
   onShowSolution: () => void;
   onStartNewRun: () => void;
-  onScrollStateChange?: (shouldDockLeft: boolean) => void;
   isLoading: boolean;
   errorMessage: string | null;
   onDismissError: () => void;
@@ -371,101 +368,29 @@ export function TutorChat({
   runState,
   inputValue,
   pendingMessage = null,
-  dockedLeft = false,
   onInputChange,
   onSubmitMessage,
   onShowSolution,
   onStartNewRun,
-  onScrollStateChange,
   isLoading,
   errorMessage,
   onDismissError,
   isFallbackActive,
 }: TutorChatProps) {
-  const scrollRef = useRef<HTMLDivElement | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const lastScrollTopRef = useRef(0);
-  const lastTransitionAtRef = useRef(0);
-  const [scrollState, setScrollState] = useState({
-    scrollable: false,
-    progress: 0,
-  });
+  const prevMessageCountRef = useRef(runState.messages.length);
   const isCompleted = runState.status === "COMPLETED";
   const hintsLeft = Math.max(0, runState.maxHints - runState.hintsUsed);
   const isSendDisabled = isLoading || inputValue.trim().length === 0;
 
-  const latestTutorIndex = runState.messages.reduce(
-    (lastIdx, msg, idx) => (msg.role === "tutor" ? idx : lastIdx),
-    -1
-  );
-
-  const updateScrollIndicator = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const currentTop = el.scrollTop;
-    const prevTop = lastScrollTopRef.current;
-    lastScrollTopRef.current = currentTop;
-
-    const now = Date.now();
-    const cooldownActive = now - lastTransitionAtRef.current < 900;
-
-    // Only transition State 1 -> State 2 when actively scrolling DOWN past 100px.
-    // State 2 -> State 1 is handled exclusively by upward wheel intent at scrollTop <= 1.
-    if (
-      !cooldownActive &&
-      onScrollStateChange &&
-      !dockedLeft &&
-      currentTop > 100 &&
-      currentTop > prevTop
-    ) {
-      lastTransitionAtRef.current = now;
-      onScrollStateChange(true);
-    }
-
-    const maxScroll = el.scrollHeight - el.clientHeight;
-    if (maxScroll <= 4) {
-      setScrollState({ scrollable: false, progress: 0 });
-      return;
-    }
-    setScrollState({
-      scrollable: true,
-      progress: Math.min(1, Math.max(0, currentTop / maxScroll)),
-    });
-  }, [dockedLeft, onScrollStateChange]);
-
-  const handleWheel = useCallback(
-    (e: React.WheelEvent<HTMLDivElement>) => {
-      const el = scrollRef.current;
-      if (!el || !dockedLeft || !onScrollStateChange) return;
-      const now = Date.now();
-      if (now - lastTransitionAtRef.current < 900) return;
-
-      // In State 2, an intentional upward wheel at the very top restores State 1
-      if (el.scrollTop <= 1 && e.deltaY < -30) {
-        lastTransitionAtRef.current = now;
-        el.scrollTop = 0;
-        lastScrollTopRef.current = 0;
-        onScrollStateChange(false);
-      }
-    },
-    [dockedLeft, onScrollStateChange]
-  );
-
-  // Auto-scroll to latest message ONLY when messages/loading change (never on layout state change)
+  // Auto-scroll to bottom ONLY when a new message is added
   useEffect(() => {
-    feedEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [runState.messages.length, pendingMessage, isLoading, isCompleted]);
-
-  // Recompute scrollbar indicator after layout or message changes without scrolling
-  useEffect(() => {
-    const timer = setTimeout(updateScrollIndicator, 150);
-    window.addEventListener("resize", updateScrollIndicator);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("resize", updateScrollIndicator);
-    };
-  }, [runState.messages.length, isLoading, isCompleted, dockedLeft, updateScrollIndicator]);
+    if (runState.messages.length > prevMessageCountRef.current) {
+      feedEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+    prevMessageCountRef.current = runState.messages.length;
+  }, [runState.messages.length]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -485,36 +410,14 @@ export function TutorChat({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {/* Custom Left-Indicator Scrollable Chat Thread */}
-      <div className="relative min-h-0 flex-1">
-        {scrollState.scrollable && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-4 bottom-4 left-0 w-[2px] rounded-full bg-[var(--rule)]"
-          >
-            <div
-              className="w-full rounded-full bg-[var(--accent)] transition-[top] duration-150 ease-out"
-              style={{
-                height: "28%",
-                position: "relative",
-                top: `${scrollState.progress * 72}%`,
-              }}
-            />
-          </div>
-        )}
-
-        <div
-          ref={scrollRef}
-          onScroll={updateScrollIndicator}
-          onWheel={handleWheel}
-          role="log"
-          aria-live="polite"
-          aria-label="Tutor conversation history"
-          className={`no-scrollbar h-full space-y-8 overflow-y-auto pt-6 pb-8 ${
-            scrollState.scrollable ? "pl-4" : ""
-          }`}
-        >
+    <div className="flex h-full min-h-0 flex-col">
+      {/* Independently Scrollable Message List */}
+      <div
+        role="log"
+        aria-live="polite"
+        aria-label="Tutor conversation history"
+        className="flex-1 space-y-8 overflow-y-auto overscroll-contain pt-2 pb-8 pr-1"
+      >
           {runState.messages.length === 0 && !pendingMessage ? (
             <div className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
               <p>
@@ -530,7 +433,14 @@ export function TutorChat({
               <MessageBubble
                 key={msg.id}
                 message={msg}
-                isActiveHint={!isCompleted && idx === latestTutorIndex}
+                isActiveHint={
+                  !isCompleted &&
+                  idx ===
+                    runState.messages.reduce(
+                      (lastIdx, m, i) => (m.role === "tutor" ? i : lastIdx),
+                      -1
+                    )
+                }
               />
             ))
           )}
@@ -582,7 +492,6 @@ export function TutorChat({
             </div>
           )}
           <div ref={feedEndRef} />
-        </div>
       </div>
 
       {/* Inline Error Alert */}

@@ -4,28 +4,20 @@ import { CONCEPT_CARD } from "@/lib/conceptCard";
 
 interface ConceptCardPanelProps {
   highlightFoundIndex?: boolean;
-  dockedLeft?: boolean;
 }
 
 export function ConceptCardPanel({
   highlightFoundIndex = false,
-  dockedLeft = false,
 }: ConceptCardPanelProps) {
   return (
-    <section
+    <aside
       aria-labelledby="problem-title"
-      className={`shrink-0 bg-[var(--paper)] transition-all duration-300 ease-out ${
-        dockedLeft
-          ? "rounded-[14px] border border-[var(--rule)] bg-[var(--card)] p-5 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto"
-          : "border-b border-[var(--rule)] pt-6 pb-6"
-      }`}
+      className="shrink-0 overflow-y-auto overscroll-contain rounded-[14px] border border-[var(--rule)] bg-[var(--card)] p-4 sm:p-5 lg:h-full"
     >
-      <div className="flex items-baseline justify-between gap-4">
+      <div className="flex items-baseline justify-between gap-3">
         <h1
           id="problem-title"
-          className={`font-semibold text-[var(--ink)] ${
-            dockedLeft ? "text-lg sm:text-xl" : "text-xl sm:text-2xl"
-          }`}
+          className="text-lg font-semibold text-[var(--ink)] sm:text-xl"
           style={{ fontFamily: "var(--serif)" }}
         >
           Binary search on a sorted array
@@ -35,11 +27,7 @@ export function ConceptCardPanel({
         </span>
       </div>
 
-      <p
-        className={`mt-2 text-sm font-normal text-[var(--ink-soft)] ${
-          dockedLeft ? "" : "sm:truncate"
-        }`}
-      >
+      <p className="mt-2 text-sm font-normal text-[var(--ink-soft)]">
         Explain each iteration to find target 31, including bounds, midpoints, and elements inspected.
       </p>
 
@@ -71,18 +59,16 @@ export function ConceptCardPanel({
         </div>
       </div>
 
-      {dockedLeft && (
-        <div className="mt-2 border-t border-[var(--rule)] pt-4">
-          <div className="mb-2 text-xs font-medium uppercase tracking-wider text-[var(--ink-soft)]">
-            Required in your trace
-          </div>
-          <ol className="list-decimal space-y-1 pl-4 text-xs leading-relaxed text-[var(--ink-soft)]">
-            {CONCEPT_CARD.requiredItems.map((item, idx) => (
-              <li key={idx}>{item}</li>
-            ))}
-          </ol>
+      <div className="mt-2 hidden border-t border-[var(--rule)] pt-4 lg:block">
+        <div className="mb-2 text-xs font-medium uppercase tracking-wider text-[var(--ink-soft)]">
+          Required in your trace
         </div>
-      )}
-    </section>
+        <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-[var(--ink-soft)]">
+          {CONCEPT_CARD.requiredItems.map((item, idx) => (
+            <li key={idx}>{item}</li>
+          ))}
+        </ol>
+      </div>
+    </aside>
   );
 }
