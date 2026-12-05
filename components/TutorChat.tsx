@@ -14,7 +14,7 @@ import {
   getTutorMessageTemplate,
   type TutorMessageTemplate,
 } from "@/lib/responseTemplates";
-import type { ChatMessage, RunState } from "@/lib/types";
+import type { ChatMessage, RunState, UnderstandingLabel } from "@/lib/types";
 
 interface TutorChatProps {
   runState: RunState;
@@ -24,7 +24,6 @@ interface TutorChatProps {
   onSubmitMessage: () => void;
   onShowSolution: () => void;
   onStartNewRun: () => void;
-  onScrollDock?: () => void;
   isLoading: boolean;
   errorMessage: string | null;
   onDismissError: () => void;
@@ -40,9 +39,10 @@ function renderWithInlineCode(text: string): ReactNode[] {
     if (!part) return null;
     if (INLINE_CODE_REGEX.test(part)) {
       INLINE_CODE_REGEX.lastIndex = 0;
-      const cleaned = part.startsWith("`") && part.endsWith("`")
-        ? part.slice(1, -1)
-        : part;
+      const cleaned =
+        part.startsWith("`") && part.endsWith("`")
+          ? part.slice(1, -1)
+          : part;
       return (
         <code
           key={idx}
@@ -90,23 +90,53 @@ function splitHintIntoBlocks(content: string): {
   return { lead, steps, closingQuestion };
 }
 
+function splitEvidenceSentences(text: string): string[] {
+  const sentences = text
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return sentences.slice(0, 3);
+}
+
+const SUMMARY_BADGE_STYLES: Record<UnderstandingLabel, string> = {
+  "Demonstrated Understanding":
+    "bg-emerald-100 text-emerald-900 ring-1 ring-inset ring-emerald-300",
+  Developing: "bg-amber-100 text-amber-900 ring-1 ring-inset ring-amber-300",
+  "Getting Started":
+    "bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-inset ring-[var(--accent)]/30",
+};
+
+function TutorCardFrame({
+  isLatest,
+  children,
+}: {
+  isLatest: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={`animate-pulse-fade rounded-[12px] border border-[var(--rule)] border-l-[3px] bg-[var(--card)] p-4 sm:p-6 ${
+        isLatest ? "border-l-[var(--accent)]" : "border-l-[var(--rule)]"
+      }`}
+    >
+      {children}
+    </div>
+  );
+}
+
 function HintCard({
   message,
-  isActive,
+  isLatest,
   template,
 }: {
   message: ChatMessage;
-  isActive: boolean;
+  isLatest: boolean;
   template: TutorMessageTemplate;
 }) {
   const { lead, steps, closingQuestion } = splitHintIntoBlocks(message.content);
 
   return (
-    <div
-      className={`rounded-[12px] border border-[var(--rule)] border-l-[3px] bg-[var(--card)] p-4 sm:p-6 ${
-        isActive ? template.accentBorderClass : "border-l-[var(--rule)]"
-      }`}
-    >
+    <TutorCardFrame isLatest={isLatest}>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-[15px] font-semibold text-[var(--ink)] sm:text-base">
           {template.heading}
@@ -133,26 +163,24 @@ function HintCard({
           </p>
         )}
       </div>
-    </div>
+    </TutorCardFrame>
   );
 }
 
-function WorkedSolutionCard({ message }: { message: ChatMessage }) {
-  const leadText = message.content.split("Worked Solution —")[0]?.trim() || "";
+function WorkedSolutionContent() {
   const { iterations, finalIndex, middleElementsInspected, searchSuccessful } =
     CONCEPT_CARD.referenceSolution;
 
   return (
-    <div className="space-y-6 rounded-[12px] border border-[var(--rule)] bg-[var(--card)] p-4 sm:p-6">
+    <div className="space-y-6">
       <div className="space-y-4">
         <h3 className="text-[15px] font-semibold text-[var(--ink)] sm:text-base">
           Worked solution
         </h3>
-        {leadText && (
-          <p className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
-            {renderWithInlineCode(leadText)}
-          </p>
-        )}
+        <p className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
+          You start with <code className="rounded bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[14px]">low = 0</code> and{" "}
+          <code className="rounded bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[14px]">high = 8</code>. Here is your complete step-by-step trace:
+        </p>
         <div className="pb-5" aria-label="Reference array">
           <div className="grid grid-cols-9 gap-1.5">
             {CONCEPT_CARD.practiceProblem.array.map((value, index) => {
@@ -274,24 +302,17 @@ function WorkedSolutionCard({ message }: { message: ChatMessage }) {
   );
 }
 
-function splitEvidenceSentences(text: string): string[] {
-  const sentences = text
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return sentences.slice(0, 3);
-}
 function StructuredStateCard({
   message,
+  isLatest,
   template,
 }: {
   message: ChatMessage;
+  isLatest: boolean;
   template: TutorMessageTemplate;
 }) {
   return (
-    <div
-      className={`rounded-[12px] border border-[var(--rule)] border-l-[3px] bg-[var(--card)] p-4 sm:p-6 ${template.accentBorderClass}`}
-    >
+    <TutorCardFrame isLatest={isLatest}>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-[15px] font-semibold text-[var(--ink)] sm:text-base">
           {template.heading}
@@ -303,20 +324,20 @@ function StructuredStateCard({
       <p className="max-w-[65ch] whitespace-pre-wrap text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
         {renderWithInlineCode(message.content)}
       </p>
-    </div>
+    </TutorCardFrame>
   );
 }
 
 function MessageBubble({
   message,
-  isActiveHint,
+  isLatestTutor,
 }: {
   message: ChatMessage;
-  isActiveHint: boolean;
+  isLatestTutor: boolean;
 }) {
   if (message.role === "learner") {
     return (
-      <div className="flex justify-end">
+      <div className="animate-pulse-fade flex justify-end">
         <div className="max-w-[85%] rounded-[14px_4px_14px_14px] bg-[var(--ink)] px-4 py-3 text-[15px] font-normal leading-[1.6] text-[var(--paper)] sm:text-base">
           <p className="whitespace-pre-wrap">{message.content}</p>
         </div>
@@ -326,21 +347,31 @@ function MessageBubble({
 
   const template = getTutorMessageTemplate(message);
 
-  if (template.variant === "PARTIAL_HINT" || template.variant === "INCORRECT_HINT") {
+  if (
+    template.variant === "PARTIAL_HINT" ||
+    template.variant === "INCORRECT_HINT"
+  ) {
     return (
       <HintCard
         message={message}
-        isActive={isActiveHint}
+        isLatest={isLatestTutor}
         template={template}
       />
     );
   }
 
   if (template.variant === "WORKED_SOLUTION") {
-    return <WorkedSolutionCard message={message} />;
+    // Worked solution content renders in the completion summary block below
+    return null;
   }
 
-  return <StructuredStateCard message={message} template={template} />;
+  return (
+    <StructuredStateCard
+      message={message}
+      isLatest={isLatestTutor}
+      template={template}
+    />
+  );
 }
 
 export function TutorChat({
@@ -351,7 +382,6 @@ export function TutorChat({
   onSubmitMessage,
   onShowSolution,
   onStartNewRun,
-  onScrollDock,
   isLoading,
   errorMessage,
   onDismissError,
@@ -360,41 +390,73 @@ export function TutorChat({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const startNewRunBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasLoadingRef = useRef(false);
+
+  const [showWorkedOnCorrect, setShowWorkedOnCorrect] = useState(false);
   const [scrollState, setScrollState] = useState({
     scrollable: false,
+    scrolledFromTop: false,
     progress: 0,
   });
+
   const isCompleted = runState.status === "COMPLETED";
-  const hintsLeft = Math.max(0, runState.maxHints - runState.hintsUsed);
   const isSendDisabled = isLoading || inputValue.trim().length === 0;
+  const reachedCorrect = runState.summary?.completedBy === "CORRECT";
 
   const latestTutorIndex = runState.messages.reduce(
     (lastIdx, msg, idx) => (msg.role === "tutor" ? idx : lastIdx),
     -1
   );
 
+  const handleStartNewRunClick = () => {
+    setShowWorkedOnCorrect(false);
+    onStartNewRun();
+  };
+
+  // Accessible focus management after replies and completion
+  useEffect(() => {
+    if (wasLoadingRef.current && !isLoading) {
+      if (isCompleted) {
+        startNewRunBtnRef.current?.focus();
+      } else {
+        textareaRef.current?.focus();
+      }
+    }
+    wasLoadingRef.current = isLoading;
+  }, [isLoading, isCompleted]);
+
   const updateScrollIndicator = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (el.scrollTop > 16) {
-      onScrollDock?.();
-    }
     const maxScroll = el.scrollHeight - el.clientHeight;
     if (maxScroll <= 4) {
-      setScrollState({ scrollable: false, progress: 0 });
+      setScrollState({
+        scrollable: false,
+        scrolledFromTop: false,
+        progress: 0,
+      });
       return;
     }
     setScrollState({
       scrollable: true,
+      scrolledFromTop: el.scrollTop > 8,
       progress: Math.min(1, Math.max(0, el.scrollTop / maxScroll)),
     });
-  }, [onScrollDock]);
+  }, []);
 
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
     const timer = setTimeout(updateScrollIndicator, 150);
     return () => clearTimeout(timer);
-  }, [runState.messages.length, isLoading, isCompleted, updateScrollIndicator]);
+  }, [
+    runState.messages.length,
+    pendingMessage,
+    isLoading,
+    isCompleted,
+    showWorkedOnCorrect,
+    updateScrollIndicator,
+  ]);
 
   useEffect(() => {
     updateScrollIndicator();
@@ -405,7 +467,6 @@ export function TutorChat({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (isSendDisabled || isCompleted) return;
-    textareaRef.current?.blur();
     onSubmitMessage();
   };
 
@@ -413,7 +474,6 @@ export function TutorChat({
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (!isSendDisabled && !isCompleted) {
-        textareaRef.current?.blur();
         onSubmitMessage();
       }
     }
@@ -421,8 +481,15 @@ export function TutorChat({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Custom Left-Indicator Scrollable Chat Thread */}
+      {/* Scrollable Conversation Thread with subtle top fade and left indicator */}
       <div className="relative min-h-0 flex-1">
+        {scrollState.scrolledFromTop && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 right-0 left-0 z-10 h-6 bg-gradient-to-b from-[var(--paper)] to-transparent"
+          />
+        )}
+
         {scrollState.scrollable && (
           <div
             aria-hidden="true"
@@ -445,75 +512,102 @@ export function TutorChat({
           role="log"
           aria-live="polite"
           aria-label="Tutor conversation history"
-          className={`no-scrollbar h-full space-y-8 overflow-y-auto pt-6 pb-8 ${
+          className={`no-scrollbar h-full space-y-6 overflow-y-auto pt-4 pb-6 ${
             scrollState.scrollable ? "pl-4" : ""
           }`}
         >
           {runState.messages.length === 0 && !pendingMessage ? (
-            <div className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
-              <p>
+            <TutorCardFrame isLatest={true}>
+              <p className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
                 Walk me through how binary search finds{" "}
-                <code className="rounded bg-[var(--card)] px-1.5 py-0.5 font-mono text-[14px]">
+                <code className="rounded bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[14px]">
                   31
                 </code>{" "}
                 in this array. You have up to 3 turns.
               </p>
-            </div>
+            </TutorCardFrame>
           ) : (
             runState.messages.map((msg, idx) => (
               <MessageBubble
                 key={msg.id}
                 message={msg}
-                isActiveHint={!isCompleted && idx === latestTutorIndex}
+                isLatestTutor={!isCompleted && idx === latestTutorIndex}
               />
             ))
           )}
 
           {pendingMessage && (
-            <div className="flex justify-end">
+            <div className="animate-pulse-fade flex justify-end">
               <div className="max-w-[85%] rounded-[14px_4px_14px_14px] bg-[var(--ink)] px-4 py-3 text-[15px] font-normal leading-[1.6] text-[var(--paper)] sm:text-base">
                 <p className="whitespace-pre-wrap">{pendingMessage}</p>
               </div>
             </div>
           )}
 
+          {/* Complete state: Label badge -> What you got right -> Next step -> Worked solution */}
           {isCompleted && runState.summary && (
-            <div className="space-y-6">
-              <div className="border-l-2 border-[var(--rule)] pl-4">
-                <div className="mb-2 inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent)]">
-                  {runState.summary.label}
+            <TutorCardFrame isLatest={true}>
+              <div className="space-y-6">
+                <div>
+                  <span
+                    className={`inline-flex items-center rounded-full px-3.5 py-1 text-base font-semibold sm:text-lg ${
+                      SUMMARY_BADGE_STYLES[runState.summary.label]
+                    }`}
+                  >
+                    {runState.summary.label}
+                  </span>
                 </div>
-                <div className="mb-1 text-xs font-medium uppercase tracking-wider text-[var(--ink-soft)]">
-                  {runState.summary.label === "Getting Started"
-                    ? "Where to focus"
-                    : "What you got right"}
-                </div>
-                <ul className="max-w-[65ch] list-disc space-y-1.5 pl-5 text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
-                  {splitEvidenceSentences(
-                    runState.summary.evidenceExplanation
-                  ).map((line, i) => (
-                    <li key={i}>{renderWithInlineCode(line)}</li>
-                  ))}
-                </ul>
-              </div>
 
-              <div className="border-l-2 border-[var(--rule)] pl-4">
-                <div className="mb-1 text-xs font-medium uppercase tracking-wider text-[var(--ink-soft)]">
-                  Next step
+                <div className="space-y-2">
+                  <h3 className="text-xs font-medium uppercase tracking-wider text-[var(--ink-soft)]">
+                    What you got right
+                  </h3>
+                  <ul className="max-w-[65ch] list-disc space-y-1.5 pl-5 text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
+                    {splitEvidenceSentences(
+                      runState.summary.evidenceExplanation
+                    ).map((line, i) => (
+                      <li key={i}>{renderWithInlineCode(line)}</li>
+                    ))}
+                  </ul>
                 </div>
-                <p className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
-                  {renderWithInlineCode(runState.summary.recommendedNextStep)}
-                </p>
-              </div>
 
-              <p className="text-xs font-medium text-[var(--ink-soft)]">
-                This run is complete.
-              </p>
-            </div>
+                <div className="space-y-2">
+                  <h3 className="text-xs font-medium uppercase tracking-wider text-[var(--ink-soft)]">
+                    Next step
+                  </h3>
+                  <p className="max-w-[65ch] text-[15px] font-normal leading-[1.6] text-[var(--ink)] sm:text-base">
+                    {renderWithInlineCode(
+                      splitEvidenceSentences(
+                        runState.summary.recommendedNextStep
+                      )[0] ?? runState.summary.recommendedNextStep
+                    )}
+                  </p>
+                </div>
+
+                {reachedCorrect ? (
+                  <div className="space-y-4">
+                    <button
+                      type="button"
+                      onClick={() => setShowWorkedOnCorrect((prev) => !prev)}
+                      className="cursor-pointer rounded-full border border-[var(--rule)] bg-[var(--paper)] px-4 py-1.5 text-sm font-medium text-[var(--ink)] transition hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                    >
+                      {showWorkedOnCorrect
+                        ? "Hide worked solution"
+                        : "Show worked solution"}
+                    </button>
+                    {isCompleted && showWorkedOnCorrect && (
+                      <WorkedSolutionContent />
+                    )}
+                  </div>
+                ) : (
+                  <WorkedSolutionContent />
+                )}
+              </div>
+            </TutorCardFrame>
           )}
 
           {isLoading && (
-            <div className="flex items-center gap-2 text-[15px] font-normal text-[var(--ink-soft)] sm:text-base">
+            <div className="animate-pulse-fade flex items-center gap-2 text-[15px] font-normal text-[var(--ink-soft)] sm:text-base">
               <span
                 aria-hidden="true"
                 className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]"
@@ -542,28 +636,32 @@ export function TutorChat({
         </div>
       )}
 
-      {/* Pinned Bottom Input Area */}
-      <div className="shrink-0 border-t border-[var(--rule)] bg-[var(--paper)] pt-4 pb-6">
-        <div className="mb-2 flex items-center justify-between text-xs font-medium text-[var(--ink-soft)]">
-          <span>
-            Turn {runState.turnCount} of {runState.maxTurns} · Hints left:{" "}
-            {hintsLeft}
-          </span>
-          {isFallbackActive && (
-            <span className="font-medium text-[var(--accent)]">
-              Fallback mode
-            </span>
-          )}
-        </div>
-
+      {/* Fixed Footer (identical height in active & complete states) */}
+      <footer className="shrink-0 border-t border-[var(--rule)] bg-[var(--paper)] pt-4 pb-5">
         {isCompleted ? (
-          <button
-            type="button"
-            onClick={onStartNewRun}
-            className="w-full cursor-pointer rounded-full bg-[var(--ink)] px-5 py-2.5 text-[15px] font-medium text-[var(--paper)] transition hover:bg-[#2d3a5c] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-auto"
-          >
-            Start new run
-          </button>
+          <div className="grid gap-3">
+            <div
+              aria-label="Run completed"
+              className="flex h-[84px] items-center rounded-[10px] border border-[var(--rule)] bg-[var(--excluded)]/60 px-4 text-[15px] font-normal text-[var(--ink-soft)] sm:text-base"
+            >
+              Run complete
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-xs font-medium text-[var(--ink-soft)]">
+                Turn {runState.turnCount} of {runState.maxTurns} · Hints used:{" "}
+                {runState.hintsUsed}
+                {isFallbackActive ? " · Fallback mode" : ""}
+              </span>
+              <button
+                ref={startNewRunBtnRef}
+                type="button"
+                onClick={handleStartNewRunClick}
+                className="cursor-pointer rounded-full bg-[var(--ink)] px-5 py-2 text-[15px] font-medium text-[var(--paper)] transition hover:bg-[#2d3a5c] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+              >
+                Start new run
+              </button>
+            </div>
+          </div>
         ) : (
           <form onSubmit={handleSubmit} className="grid gap-3">
             <label htmlFor="learner-response-input" className="sr-only">
@@ -578,28 +676,35 @@ export function TutorChat({
               onKeyDown={handleKeyDown}
               disabled={isLoading}
               placeholder="Walk through your trace, step by step."
-              className="min-h-[84px] w-full resize-y rounded-[10px] border border-[var(--rule)] bg-[var(--card)] px-4 py-3 text-[15px] font-normal leading-[1.6] text-[var(--ink)] placeholder:text-[var(--ink-soft)]/70 focus:border-transparent focus:outline-3 focus:outline-[var(--accent)] disabled:opacity-60 sm:text-base"
+              className="h-[84px] w-full resize-none rounded-[10px] border border-[var(--rule)] bg-[var(--card)] px-4 py-3 text-[15px] font-normal leading-[1.6] text-[var(--ink)] placeholder:text-[var(--ink-soft)]/70 focus:border-transparent focus:outline-3 focus:outline-[var(--accent)] disabled:opacity-60 sm:text-base"
             />
-            <div className="flex items-center justify-end gap-4">
-              <button
-                type="button"
-                onClick={onShowSolution}
-                disabled={isLoading}
-                className="cursor-pointer bg-transparent px-1 py-1 text-sm font-medium text-[var(--ink-soft)] underline underline-offset-4 transition hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                Show solution
-              </button>
-              <button
-                type="submit"
-                disabled={isSendDisabled}
-                className="cursor-pointer rounded-full bg-[var(--ink)] px-5 py-2 text-[15px] font-medium text-[var(--paper)] transition hover:bg-[#2d3a5c] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                {isLoading ? "Sending…" : "Send"}
-              </button>
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-xs font-medium text-[var(--ink-soft)]">
+                Turn {runState.turnCount} of {runState.maxTurns} · Hints used:{" "}
+                {runState.hintsUsed}
+                {isFallbackActive ? " · Fallback mode" : ""}
+              </span>
+              <div className="flex items-center gap-4">
+                <button
+                  type="button"
+                  onClick={onShowSolution}
+                  disabled={isLoading}
+                  className="cursor-pointer bg-transparent px-1 py-1 text-sm font-medium text-[var(--ink-soft)] underline underline-offset-4 transition hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Show solution
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSendDisabled}
+                  className="cursor-pointer rounded-full bg-[var(--ink)] px-5 py-2 text-[15px] font-medium text-[var(--paper)] transition hover:bg-[#2d3a5c] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  {isLoading ? "Sending…" : "Send"}
+                </button>
+              </div>
             </div>
           </form>
         )}
-      </div>
+      </footer>
     </div>
   );
 }
